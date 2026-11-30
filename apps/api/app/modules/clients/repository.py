@@ -6,7 +6,7 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import Subquery, and_, case, func, or_, select
+from sqlalchemy import Select, Subquery, and_, case, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.modules.appointments.models import Appointment, AppointmentStatus
@@ -106,6 +106,23 @@ class ClientRepository:
         ).one_or_none()
         return ClientStats(*row) if row is not None else ClientStats()
 
+    def list_with_stats(
+        self,
+        *,
+        business_id: UUID,
+        now: datetime,
+        offset: int = 0,
+        limit: int = 100,
+    ) -> list[tuple[Client, ClientStats]]:
+        stats = self._stats(business_id, now=now)
+        statement = (
+            self._select_with_stats(stats, business_id=business_id)
+            .order_by(Client.name, Client.id)
+            .offset(offset)
+            .limit(limit)
+        )
+        return self._with_stats(statement)
+
     def list_inactive(
         self,
         *,
@@ -119,16 +136,8 @@ class ClientRepository:
         """Who last came before the limit, or never came and is not a new client."""
         stats = self._stats(business_id, now=now)
         statement = (
-            select(
-                Client,
-                stats.c.visits,
-                stats.c.first_visit_at,
-                stats.c.last_visit_at,
-                stats.c.total_spent,
-            )
-            .outerjoin(stats, stats.c.phone == Client.phone)
+            self._select_with_stats(stats, business_id=business_id)
             .where(
-                Client.business_id == business_id,
                 or_(
                     stats.c.last_visit_at < last_visit_before,
                     and_(
@@ -143,11 +152,7 @@ class ClientRepository:
             .offset(offset)
             .limit(limit)
         )
-        return [
-            # No row in stats: the client never had a booking.
-            (client, ClientStats(*values) if values[0] is not None else ClientStats())
-            for client, *values in self.session.execute(statement)
-        ]
+        return self._with_stats(statement)
 
     def list_purchases(
         self, client: Client, *, offset: int = 0, limit: int = 100
@@ -172,6 +177,27 @@ class ClientRepository:
             .limit(limit)
         )
         return list(self.session.scalars(statement).all())
+
+    @staticmethod
+    def _select_with_stats(stats: Subquery, *, business_id: UUID) -> Select:
+        return (
+            select(
+                Client,
+                stats.c.visits,
+                stats.c.first_visit_at,
+                stats.c.last_visit_at,
+                stats.c.total_spent,
+            )
+            .outerjoin(stats, stats.c.phone == Client.phone)
+            .where(Client.business_id == business_id)
+        )
+
+    def _with_stats(self, statement: Select) -> list[tuple[Client, ClientStats]]:
+        return [
+            # No row in stats: the client never had a booking.
+            (client, ClientStats(*values) if values[0] is not None else ClientStats())
+            for client, *values in self.session.execute(statement)
+        ]
 
     def _stats(self, business_id: UUID, *, now: datetime) -> Subquery:
         """Totals per customer phone, which is how bookings point to a client.

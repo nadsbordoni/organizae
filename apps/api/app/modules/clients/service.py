@@ -22,7 +22,7 @@ from app.modules.clients.schemas import (
     ClientStatus,
     ClientSummaryResponse,
     ClientUpdate,
-    InactiveClientResponse,
+    ClientWithSummaryResponse,
 )
 from app.modules.financial_entries.models import FinancialEntry
 
@@ -108,6 +108,27 @@ class ClientService:
         stats = self.repository.get_stats(client, now=now)
         return self._summary(client, stats, tz=tz, now=now)
 
+    def list_summaries(
+        self,
+        *,
+        business_id: UUID,
+        tz: ZoneInfo,
+        offset: int = 0,
+        limit: int = 100,
+        now: datetime | None = None,
+    ) -> list[ClientWithSummaryResponse]:
+        self._validate_pagination(offset, limit)
+        now = now or datetime.now(UTC)
+        rows = self.repository.list_with_stats(
+            business_id=business_id, now=now, offset=offset, limit=limit
+        )
+        return [
+            ClientWithSummaryResponse(
+                client=client, summary=self._summary(client, stats, tz=tz, now=now)
+            )
+            for client, stats in rows
+        ]
+
     def list_inactive(
         self,
         *,
@@ -117,7 +138,7 @@ class ClientService:
         offset: int = 0,
         limit: int = 100,
         now: datetime | None = None,
-    ) -> list[InactiveClientResponse]:
+    ) -> list[ClientWithSummaryResponse]:
         self._validate_pagination(offset, limit)
         now = now or datetime.now(UTC)
         today = now.astimezone(tz).date()
@@ -135,7 +156,7 @@ class ClientService:
             limit=limit,
         )
         return [
-            InactiveClientResponse(
+            ClientWithSummaryResponse(
                 client=client,
                 summary=self._summary(
                     client, stats, tz=tz, now=now, inactive_after=days

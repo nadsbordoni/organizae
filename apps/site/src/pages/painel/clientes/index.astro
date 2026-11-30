@@ -11,7 +11,7 @@ import PanelTable from '@/components/painel/PanelTable.astro';
 import StatCard from '@/components/painel/StatCard.astro';
 import StatusBadge from '@/components/painel/StatusBadge.astro';
 import { formatPrice, nowInBusinessTime } from '@/lib/agenda';
-import { AWAY_AFTER_DAYS, CLIENT_STATUS, clientsSheet, matchesSearch, statusDetail, summarize } from '@/lib/clients';
+import { AWAY_AFTER_DAYS, CLIENT_STATUS, clientsSheet, matchesSearch, statusDetail } from '@/lib/clients';
 import { csvHref } from '@/lib/csv';
 import type { ClientStatus } from '@/lib/clients';
 import { clientData } from '@/lib/clients-api';
@@ -29,12 +29,10 @@ const user = Astro.locals.user;
 const site = await panelSite(Astro.locals);
 if (!site) return tenantNotConfigured(user.tenantSlug);
 
-const { dados, agenda, histories } = await clientData(Astro.locals.token, user.tenantSlug, site.agenda);
+const { agenda, summaries } = await clientData(Astro.locals.token, user.tenantSlug, site.agenda);
 const hoje = nowInBusinessTime(agenda?.timezone ?? 'America/Sao_Paulo').date;
 
-const clients = await dados.clients();
-const history = await histories(clients);
-const all = clients.map((c) => summarize(c, history.get(c.id) ?? [], hoje, agenda));
+const all = await summaries();
 
 const FILTERS: Array<{ value: string; label: string; status?: ClientStatus }> = [
   { value: '', label: 'Todos os clientes' },

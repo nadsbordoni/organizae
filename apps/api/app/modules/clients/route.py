@@ -25,7 +25,7 @@ from app.modules.clients.schemas import (
     ClientResponse,
     ClientSummaryResponse,
     ClientUpdate,
-    InactiveClientResponse,
+    ClientWithSummaryResponse,
 )
 from app.modules.clients.service import INACTIVE_AFTER_DAYS, ClientService
 from app.modules.financial_entries.models import FinancialEntry
@@ -79,8 +79,23 @@ def list_clients(
     )
 
 
-# Before "/{client_id}", which would read "inactive" as an id.
-@router.get("/inactive", response_model=list[InactiveClientResponse])
+# The fixed paths come before "/{client_id}", which would read them as an id.
+@router.get("/summaries", response_model=list[ClientWithSummaryResponse])
+def list_client_summaries(
+    business_id: CurrentBusinessId,
+    service: ClientServiceDep,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 100,
+) -> list[ClientWithSummaryResponse]:
+    return service.list_summaries(
+        business_id=business_id,
+        tz=ZoneInfo(settings.BUSINESS_TIMEZONE),
+        offset=offset,
+        limit=limit,
+    )
+
+
+@router.get("/inactive", response_model=list[ClientWithSummaryResponse])
 def list_inactive_clients(
     business_id: CurrentBusinessId,
     service: ClientServiceDep,
@@ -89,7 +104,7 @@ def list_inactive_clients(
     ] = INACTIVE_AFTER_DAYS,
     offset: Annotated[int, Query(ge=0)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 100,
-) -> list[InactiveClientResponse]:
+) -> list[ClientWithSummaryResponse]:
     return service.list_inactive(
         business_id=business_id,
         tz=ZoneInfo(settings.BUSINESS_TIMEZONE),

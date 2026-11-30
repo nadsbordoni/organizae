@@ -124,7 +124,7 @@ class ClientPurchaseResponse(BaseModel):
     paid_at: datetime
 
 
-class InactiveClientResponse(BaseModel):
+class ClientWithSummaryResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     client: ClientResponse

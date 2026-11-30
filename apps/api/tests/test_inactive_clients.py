@@ -203,3 +203,39 @@ def test_limit_follows_the_business_calendar(
 
     assert client_a not in ids_after(expected)
     assert client_a in ids_after(expected + 1)
+
+
+# --- Todos os clientes com os totais (lista do painel) ---
+
+
+def test_summaries_bring_every_client_with_the_same_numbers_of_the_profile(
+    client: TestClient, database: Engine
+) -> None:
+    register(database, client_a, days_ago=200)
+    add_entry(database, add_booking(database, days=-70), "80.50")
+    add_booking(database, days=-100)
+    add_booking(database, days=-1, foreign=True)
+
+    response = get(client, "summaries")
+
+    assert response.status_code == 200
+    items = response.json()
+    # Por nome, inclusive quem nunca veio, e só deste negócio.
+    assert [item["client"]["id"] for item in items] == [str(client_a), str(client_b)]
+    for item in items:
+        profile = get(client, f"{item['client']['id']}/summary").json()
+        assert item["summary"] == profile
+    assert items[0]["summary"]["status"] == "INACTIVE"
+    assert Decimal(items[0]["summary"]["total_spent"]) == Decimal("105.50")
+    assert items[1]["summary"]["visits"] == 0
+
+
+def test_summaries_are_paginated_and_private(client: TestClient) -> None:
+    page = get(client, "summaries", params={"offset": 1, "limit": 1}).json()
+
+    assert [item["client"]["id"] for item in page] == [str(client_b)]
+    assert client.get(f"{base_url}/summaries").status_code == 401
+    for params in ({"offset": -1}, {"limit": 0}, {"limit": 101}):
+        assert get(client, "summaries", params=params).status_code == 422
+    foreign = client.get(f"{base_url}/summaries", headers=auth_headers(owner_b))
+    assert [item["client"]["id"] for item in foreign.json()] == [str(other_client)]
