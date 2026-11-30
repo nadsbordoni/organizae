@@ -1,6 +1,7 @@
 ---
 import ActionButton from '@/components/ActionButton.astro';
 import Callout from '@/components/Callout.astro';
+import FormAlert from '@/components/FormAlert.astro';
 import TextField from '@/components/TextField.astro';
 import { formatPrice } from '@/lib/agenda';
 import { demoReceiptReading } from '@/lib/demo-finance';
@@ -10,7 +11,8 @@ import type { FinancialCategoryRow, FinancialEntryRow, FinancialType } from '@/t
  * Lançamento de receita ou despesa, novo ou edição. Campos de `POST/PATCH /financial-entries`; a
  * competência de lançamento avulso e a forma de pagamento ainda não existem no back.
  * O comprovante anexado é lido pela IA do projeto, que preenche os campos para a pessoa conferir.
- * PROTÓTIPO: só valida e avança, sem guardar nada; a leitura devolve valores de exemplo.
+ * Sem a API, só valida e avança, sem guardar nada, e a leitura devolve valores de exemplo. Com ela,
+ * a página grava (`saveEntry`) e o arquivo vai para a IA por `/api/comprovante`.
  */
 interface Props {
   type: FinancialType;
@@ -25,9 +27,14 @@ interface Props {
   switchHref?: (type: FinancialType) => string;
   /** Veio do "Importar nota": o foco começa no comprovante. */
   receipt?: boolean;
+  live?: boolean;
+  error?: string;
+  /** O que foi digitado, de volta no formulário depois de um erro. */
+  draft?: Record<string, string>;
 }
 
-const { type, categories, action, cancelHref, today, entry, category, switchHref, receipt = false } = Astro.props;
+const { type, categories, action, cancelHref, today, entry, category, switchHref, receipt = false, live = false, error, draft } =
+  Astro.props;
 
 const income = type === 'INCOME';
 const noun = income ? 'receita' : 'despesa';
@@ -68,13 +75,16 @@ const options = categories.filter((c) => c.type === type).map((c) => ({ value: c
     )
   }
 
+  {error && <FormAlert message={error} />}
+
   <form
     class="entry__form"
     method="post"
     action={action}
-    data-prototype="transient"
+    data-prototype={live ? undefined : 'transient'}
     data-entry-form
-    data-reading={JSON.stringify(demoReceiptReading(type, today))}
+    data-reading={live ? undefined : JSON.stringify(demoReceiptReading(type, today))}
+    data-reading-url={live ? '/api/comprovante' : undefined}
   >
     <div class="receipt" data-highlight={receipt ? '' : undefined}>
       <span class="receipt__thumb" aria-hidden="true" data-receipt-thumb>
@@ -104,8 +114,8 @@ const options = categories.filter((c) => c.type === type).map((c) => ({ value: c
     <p class="receipt__error" role="alert" hidden data-receipt-error>O arquivo passa de 5 MB. Escolha um menor.</p>
     <div hidden data-receipt-review>
       <Callout tone="info" icon="sparkles" title="Confira o que a IA leu">
-        Os campos marcados foram preenchidos pela leitura, que pode errar. Corrija o que precisar antes de salvar. Nesta
-        demonstração, os valores lidos são de exemplo.
+        Os campos marcados foram preenchidos pela leitura, que pode errar. Corrija o que precisar antes de salvar.
+        {!live && ' Nesta demonstração, os valores lidos são de exemplo.'}
       </Callout>
     </div>
 
@@ -114,7 +124,7 @@ const options = categories.filter((c) => c.type === type).map((c) => ({ value: c
       label="Descrição"
       maxlength={500}
       placeholder={income ? 'Ex.: Manutenção · Marina Costa' : 'Ex.: Géis e esmaltes'}
-      value={entry?.description}
+      value={draft?.descricao ?? entry?.description}
       required
       autofocus={!entry && !receipt}
     />
@@ -126,10 +136,10 @@ const options = categories.filter((c) => c.type === type).map((c) => ({ value: c
         pattern="(R\$ ?)?[0-9]{1,3}(\.?[0-9]{3})*(,[0-9]{2})?"
         title="Valor em reais. Ex.: R$ 120,00"
         inputmode="decimal"
-        value={entry ? formatPrice(entry.amount_cents) : undefined}
+        value={draft?.valor ?? (entry ? formatPrice(entry.amount_cents) : undefined)}
         required
       />
-      <TextField id="categoria" label="Categoria" options={options} value={entry?.category_id ?? category} required />
+      <TextField id="categoria" label="Categoria" options={options} value={draft?.categoria ?? entry?.category_id ?? category} required />
     </div>
     <div class="entry__row">
       <TextField
@@ -137,7 +147,7 @@ const options = categories.filter((c) => c.type === type).map((c) => ({ value: c
         label="Data de competência"
         type="date"
         hint="O mês do resultado."
-        value={entry?.competence ?? today}
+        value={draft?.competencia ?? entry?.competence ?? today}
         required
       />
       <TextField
@@ -145,11 +155,11 @@ const options = categories.filter((c) => c.type === type).map((c) => ({ value: c
         label="Data de pagamento"
         type="date"
         hint="O dia em que entra ou sai do caixa; se ainda não foi pago, o previsto."
-        value={entry?.paid_on ?? entry?.due_date ?? today}
+        value={draft?.pagamento ?? entry?.paid_on ?? entry?.due_date ?? today}
         required
       />
     </div>
-    <TextField id="situacao" label="Situação" options={SITUATIONS} value={situation} required />
+    <TextField id="situacao" label="Situação" options={SITUATIONS} value={draft?.situacao ?? situation} required />
     {
       entry?.appointment_id && (
         <p class="entry__context">Lançada a partir do atendimento de {entry.competence.split('-').reverse().join('/')}.</p>
@@ -176,9 +186,7 @@ const options = categories.filter((c) => c.type === type).map((c) => ({ value: c
   const error = form?.querySelector<HTMLElement>('[data-receipt-error]');
   const review = form?.querySelector<HTMLElement>('[data-receipt-review]');
 
-  // PROTÓTIPO: no lugar do envio à IA, espera um instante e preenche com os valores de exemplo.
-  const read = () => {
-    const values = JSON.parse(form?.dataset.reading ?? '{}') as Record<string, string>;
+  const fill = (values: Record<string, string>) => {
     let filled = 0;
     for (const [id, value] of Object.entries(values)) {
       const field = form?.querySelector<HTMLInputElement | HTMLSelectElement>(`#${id}`);
@@ -189,6 +197,25 @@ const options = categories.filter((c) => c.type === type).map((c) => ({ value: c
     }
     if (status) status.textContent = `Pronto: ${filled} campos preenchidos. Confira antes de salvar.`;
     if (review) review.hidden = false;
+  };
+
+  // Com a API, o arquivo vai para a IA pelo servidor; sem ela, espera um instante e usa os valores de exemplo.
+  const read = async (file: File) => {
+    const url = form?.dataset.readingUrl;
+    if (!url) {
+      window.setTimeout(() => fill(JSON.parse(form?.dataset.reading ?? '{}') as Record<string, string>), 1200);
+      return;
+    }
+    const body = new FormData();
+    body.append('comprovante', file);
+    try {
+      const response = await fetch(url, { method: 'POST', body });
+      const result = (await response.json()) as { values?: Record<string, string>; error?: string };
+      if (result.values) fill(result.values);
+      else if (status) status.textContent = result.error ?? 'Não deu para ler o arquivo. Preencha os campos à mão.';
+    } catch {
+      if (status) status.textContent = 'Não deu para ler o arquivo. Preencha os campos à mão.';
+    }
   };
 
   input?.addEventListener('change', () => {
@@ -209,7 +236,7 @@ const options = categories.filter((c) => c.type === type).map((c) => ({ value: c
       thumb.dataset.photo = '';
     }
     if (status) status.textContent = 'Lendo o comprovante…';
-    window.setTimeout(read, 1200);
+    void read(file);
   });
 
   // Corrigiu o campo, a marca de "lido pela IA" sai.

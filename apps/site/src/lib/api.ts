@@ -33,9 +33,13 @@ interface Options {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   token?: string;
   body?: unknown;
+  /** Envio com arquivo (multipart), no lugar do `body` em JSON. */
+  form?: FormData;
+  /** Em milissegundos. A leitura de comprovante pela IA passa dos 10 s do padrão. */
+  timeout?: number;
 }
 
-export async function api<T>(path: string, { method = 'GET', token, body }: Options = {}): Promise<T> {
+export async function api<T>(path: string, { method = 'GET', token, body, form, timeout = 10_000 }: Options = {}): Promise<T> {
   const root = base();
   if (!root) throw new Error('ORGANIZAE_API_URL não está configurada.');
 
@@ -46,9 +50,9 @@ export async function api<T>(path: string, { method = 'GET', token, body }: Opti
       ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: form ?? (body === undefined ? undefined : JSON.stringify(body)),
     // A página espera a API; sem limite, uma API travada prenderia a página para sempre.
-    signal: AbortSignal.timeout(10_000),
+    signal: AbortSignal.timeout(timeout),
   });
 
   if (!response.ok) {

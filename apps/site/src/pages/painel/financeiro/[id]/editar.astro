@@ -6,6 +6,7 @@ import { nowInBusinessTime } from '@/lib/agenda';
 import { loadFinance } from '@/lib/finance-page';
 import { tenantNotConfigured } from '@/lib/painel';
 import { panelSite } from '@/lib/business';
+import { entryError, readEntryForm, saveEntry } from '@/lib/finance-api';
 
 /** Editar um lançamento, aberto pelo ⋯ das despesas. Com a API: `PATCH /financial-entries/{id}`. */
 export const prerender = false;
@@ -20,6 +21,21 @@ const entry = entries.find((e) => e.id === Astro.params.id);
 if (!entry) return new Response(null, { status: 404 });
 
 const back = entry.type === 'EXPENSE' ? '/painel/financeiro/despesas' : '/painel/financeiro';
+const token = Astro.locals.token;
+const live = Boolean(token && user.sessionId === 'api');
+let error: string | undefined;
+let draft: Record<string, string> | undefined;
+
+if (live && Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  try {
+    await saveEntry(token!, readEntryForm(form, entry.type), hoje, entry);
+    return Astro.redirect(`${back}?salvo`, 303);
+  } catch (failure) {
+    error = entryError(failure);
+    draft = Object.fromEntries(['descricao', 'valor', 'categoria', 'competencia', 'pagamento', 'situacao'].map((k) => [k, String(form.get(k) ?? '')]));
+  }
+}
 ---
 
 <PanelLayout site={site} user={user} current="financeiro" title="Editar lançamento">
@@ -29,7 +45,17 @@ const back = entry.type === 'EXPENSE' ? '/painel/financeiro/despesas' : '/painel
     intro="Mudanças no valor ou nas datas valem para o caixa e para o resultado."
   />
   <div class="form">
-    <EntryForm type={entry.type} categories={categories} action={`${back}?salvo`} cancelHref={back} today={hoje} entry={entry} />
+    <EntryForm
+      type={entry.type}
+      categories={categories}
+      action={live ? `/painel/financeiro/${entry.id}/editar` : `${back}?salvo`}
+      cancelHref={back}
+      today={hoje}
+      entry={entry}
+      live={live}
+      error={error}
+      draft={draft}
+    />
   </div>
 </PanelLayout>
 

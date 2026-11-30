@@ -11,6 +11,7 @@ import { loadFinance } from '@/lib/finance-page';
 import { numericDate, tenantNotConfigured } from '@/lib/painel';
 import type { FinancialType } from '@/types/painel';
 import { panelSite } from '@/lib/business';
+import { ensureFinancialCategories, entryError, readEntryForm, saveEntry } from '@/lib/finance-api';
 
 /** Lançar receita ou despesa (quadro 07). O tipo vive na URL (`?tipo=despesa`), e o título acompanha. */
 export const prerender = false;
@@ -20,13 +21,31 @@ const site = await panelSite(Astro.locals);
 if (!site) return tenantNotConfigured(user.tenantSlug);
 
 const hoje = nowInBusinessTime(site.agenda?.timezone ?? 'America/Sao_Paulo').date;
-const { entries, categories } = await loadFinance(Astro.url, Astro.locals, hoje);
+const token = Astro.locals.token;
+const live = Boolean(token && user.sessionId === 'api');
+// Negócio novo ainda não tem categoria financeira: sem elas não há o que escolher no formulário.
+if (live) await ensureFinancialCategories(token!);
 
 const type: FinancialType = Astro.url.searchParams.get('tipo') === 'despesa' ? 'EXPENSE' : 'INCOME';
 const noun = type === 'INCOME' ? 'receita' : 'despesa';
 const switchHref = (t: FinancialType) => `/painel/financeiro/lancar${t === 'EXPENSE' ? '?tipo=despesa' : ''}`;
-// PROTÓTIPO: o formulário volta para cá com `?salvo`, sem gravar nada.
+const savedHref = `${switchHref(type)}${type === 'EXPENSE' ? '&' : '?'}salvo`;
+// O formulário volta para cá com `?salvo`; sem a API, nada foi gravado.
 const saved = Astro.url.searchParams.has('salvo');
+let error: string | undefined;
+let draft: Record<string, string> | undefined;
+
+if (live && Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  try {
+    await saveEntry(token!, readEntryForm(form, type), hoje);
+    return Astro.redirect(savedHref, 303);
+  } catch (failure) {
+    error = entryError(failure);
+    draft = Object.fromEntries(['descricao', 'valor', 'categoria', 'competencia', 'pagamento', 'situacao'].map((k) => [k, String(form.get(k) ?? '')]));
+  }
+}
+const { entries, categories } = await loadFinance(Astro.url, Astro.locals, hoje);
 
 // Os últimos pagamentos, com receitas e despesas misturadas: só receitas esconderia as saídas.
 const latest = (type: FinancialType, count: number) =>
@@ -86,12 +105,15 @@ const recent = [...latest('INCOME', 3), ...latest('EXPENSE', 2)].sort((a, b) => 
     <EntryForm
       type={type}
       categories={categories}
-      action={`${switchHref(type)}${type === 'EXPENSE' ? '&' : '?'}salvo`}
+      action={live ? switchHref(type) : savedHref}
       cancelHref={type === 'EXPENSE' ? '/painel/financeiro/despesas' : '/painel/financeiro'}
       today={hoje}
       category={Astro.url.searchParams.get('categoria') ?? undefined}
       switchHref={switchHref}
       receipt={Astro.url.searchParams.has('comprovante')}
+      live={live}
+      error={error}
+      draft={draft}
     />
   </div>
 </PanelLayout>

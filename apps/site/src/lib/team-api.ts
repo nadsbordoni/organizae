@@ -1,7 +1,6 @@
-import { addDays, nowInBusinessTime } from './agenda';
+import { addDays, instantAt } from './agenda';
 import { ApiError, api } from './api';
 import { failureMessage } from './form-post';
-import type { IsoDate } from '@/types/agenda';
 import type { TimeOffRow } from '@/types/painel';
 
 /**
@@ -30,15 +29,6 @@ export function readProfessionalForm(form: FormData, editing: boolean): Professi
       ? { active: form.has('agenda-aberta'), timeOff: JSON.parse(text('ausencias') || '[]') as TimeOffRow[] }
       : {}),
   };
-}
-
-/** Meia-noite de `date` no fuso do negócio, como instante: o começo de um bloqueio de dia inteiro. */
-function midnight(date: IsoDate, timezone: string): string {
-  // O fuso do dia, medido ao meio-dia em UTC, longe de qualquer troca de horário.
-  const probe = nowInBusinessTime(timezone, new Date(`${date}T12:00:00Z`));
-  const local = probe.minutes + (probe.date > date ? 1440 : probe.date < date ? -1440 : 0);
-  const offset = local - 12 * 60;
-  return new Date(Date.parse(`${date}T00:00:00Z`) - offset * 60_000).toISOString();
 }
 
 export async function saveProfessional(
@@ -72,8 +62,9 @@ export async function saveProfessional(
         token,
         body: {
           professional_id: professionalId,
-          starts_at: midnight(item.starts_on, timezone),
-          ends_at: midnight(addDays(item.ends_on, 1), timezone),
+          // Dia inteiro: da meia-noite do primeiro dia à meia-noite depois do último.
+          starts_at: instantAt(item.starts_on, 0, timezone),
+          ends_at: instantAt(addDays(item.ends_on, 1), 0, timezone),
           notes: item.reason,
         },
       });

@@ -152,6 +152,15 @@ export function weekdayInitials(): string[] {
 }
 
 /** "Hoje" e "agora" no fuso do NEGÓCIO, não no do aparelho de quem acessa. */
+/** O instante (ISO, UTC) de `minutes` depois da meia-noite de `date` no fuso do negócio. */
+export function instantAt(date: IsoDate, minutes: number, timezone: string): string {
+  // O fuso do dia, medido ao meio-dia em UTC, longe de qualquer troca de horário.
+  const probe = nowInBusinessTime(timezone, new Date(`${date}T12:00:00Z`));
+  const local = probe.minutes + (probe.date > date ? 1440 : probe.date < date ? -1440 : 0);
+  const offset = local - 12 * 60;
+  return new Date(Date.parse(`${date}T00:00:00Z`) + (minutes - offset) * 60_000).toISOString();
+}
+
 export function nowInBusinessTime(
   timezone: string,
   clock: Date = new Date(),
