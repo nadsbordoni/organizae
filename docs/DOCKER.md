@@ -40,8 +40,12 @@ serviço `migrate`. A API só inicia se a migration terminar com sucesso; o serv
 
 As portas podem ser alteradas com `API_PORT` e `FRONTEND_PORT` no `.env`.
 O frontend usa o Astro e seu adaptador Node standalone já existentes, incluindo
-as rotas dinâmicas do painel. As telas continuam usando os dados de exemplo
-existentes; a configuração Docker não implementa integração com a API.
+as rotas dinâmicas do painel. No Compose, ele recebe `ORGANIZAE_API_URL` e chama
+a API pela rede interna: o painel pede login. Crie uma conta em "Começar agora",
+na tela de login, ou entre com a dona da empresa de teste do seed (veja abaixo).
+
+Sem `ORGANIZAE_API_URL`, como no `npm run dev` de `apps/site`, o painel abre com
+os dados de exemplo e sem login.
 
 ## Dados de teste (seed)
 
