@@ -17,7 +17,8 @@ import { describe, loadPortal } from '@/lib/portal-page';
  */
 export const prerender = false;
 
-const portal = await loadPortal(Astro.params.slug);
+const portal = await loadPortal(Astro);
+if (portal instanceof Response) return portal;
 if (!portal) return new Response(null, { status: 404 });
 const { site, agenda, now, client, appointments, firstName } = portal;
 

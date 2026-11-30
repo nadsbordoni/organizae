@@ -2,6 +2,7 @@
 import ClientLayout from '@/layouts/ClientLayout.astro';
 import ActionButton from '@/components/ActionButton.astro';
 import Callout from '@/components/Callout.astro';
+import FormAlert from '@/components/FormAlert.astro';
 import Heading from '@/components/Heading.astro';
 import Icon from '@/components/Icon.astro';
 import AppointmentSummary from '@/components/agenda/AppointmentSummary.astro';
@@ -18,7 +19,8 @@ import { describe, loadPortal } from '@/lib/portal-page';
  */
 export const prerender = false;
 
-const portal = await loadPortal(Astro.params.slug);
+const portal = await loadPortal(Astro);
+if (portal instanceof Response) return portal;
 if (!portal) return new Response(null, { status: 404 });
 const { site, agenda, now, client, appointments } = portal;
 
@@ -33,12 +35,17 @@ const base = `/${site.slug}/meus-agendamentos`;
 const details = `${base}/${row.id}`;
 const name = site.profile.name;
 const limitDay = rule.until.date === now.date ? 'de hoje' : `de ${numericDate(rule.until.date)}`;
+// Com a API: só o confirmado reagenda (o pedido ainda espera o negócio), e o cancelar grava.
+const live = Boolean(site.api);
+const canReschedule = !live || row.status === 'confirmed';
+const cancelError = Astro.url.searchParams.get('cancelamento') === 'erro';
 const title = !upcoming ? 'Seu atendimento' : rule.allowed ? `Seu horário com ${name}` : today ? 'Seu cuidado está chegando' : 'Seu horário está chegando';
 ---
 
 <ClientLayout site={site} title={title} clientName={client.name}>
   <div class="page">
     <Heading eyebrow="Meus agendamentos · Detalhes" title={title} intro={`${info.service} com ${name}`} />
+    {cancelError && <FormAlert message={`Não foi possível cancelar agora. Se faltar menos de ${rule.hours}h, fale com ${name}.`} />}
 
     {
       upcoming && !rule.allowed ? (
@@ -83,7 +90,11 @@ const title = !upcoming ? 'Seu atendimento' : rule.allowed ? `Seu horário com $
                   {client.name} · {formatPhone(client.phone)}. Cancelamento permitido até {numericDate(rule.until.date)}, às{' '}
                   {rule.until.time}.
                 </p>
-                <ActionButton label="Reagendar" variant="secondary" href={`${details}/reagendar?${info.query}`} />
+                {canReschedule ? (
+                  <ActionButton label="Reagendar" variant="secondary" href={`${details}/reagendar?${info.query}`} />
+                ) : (
+                  <p>Para remarcar, espere {name} confirmar este pedido.</p>
+                )}
                 <ActionButton label="Cancelar agendamento" variant="secondary" data-open-cancel="" />
               </>
             ) : (
@@ -121,8 +132,14 @@ const title = !upcoming ? 'Seu atendimento' : rule.allowed ? `Seu horário com $
           <form method="dialog">
             <ActionButton label="Manter agendamento" variant="secondary" type="submit" />
           </form>
-          {/* PROTÓTIPO: só navega; com a API, `PATCH /appointments/{id}/status` com CANCELLED. */}
-          <ActionButton label="Confirmar cancelamento" variant="danger" href={`${details}/cancelado`} />
+          {/* Sem a API, só navega; com ela, a tela do cancelado recebe o envio e cancela. */}
+          {live ? (
+            <form method="post" action={`${details}/cancelado`}>
+              <ActionButton label="Confirmar cancelamento" variant="danger" type="submit" />
+            </form>
+          ) : (
+            <ActionButton label="Confirmar cancelamento" variant="danger" href={`${details}/cancelado`} />
+          )}
         </div>
       </dialog>
     )

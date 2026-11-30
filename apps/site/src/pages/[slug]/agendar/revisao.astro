@@ -8,6 +8,7 @@ import ServiceLine from '@/components/agenda/ServiceLine.astro';
 import { formatDuration, formatLongDate, isIsoDate, toClock, toMinutes } from '@/lib/agenda';
 import { BOOKING_PATH } from '@/lib/blocks';
 import { failureMessage, readForm } from '@/lib/form-post';
+import { rememberCustomer } from '@/lib/customer-session';
 import { bookOnline } from '@/lib/public-booking';
 import { publicSite } from '@/lib/public-site';
 
@@ -55,7 +56,14 @@ if (site.api && chosen && Astro.request.method === 'POST') {
     error = 'Confira o WhatsApp, com DDD.';
   } else {
     try {
-      await bookOnline(site.api.businessId, chosen.service.id, date, time, { name: values.nome, phone, email: values.email, notes: values.observacoes });
+      const booked = await bookOnline(site.api.businessId, chosen.service.id, date, time, {
+        name: values.nome,
+        phone,
+        email: values.email,
+        notes: values.observacoes,
+      });
+      // A partir daqui, a cliente já entra em "Meus agendamentos" deste negócio.
+      if (booked.customer_token) rememberCustomer(Astro.cookies, site.slug, booked.customer_token, { secure: Astro.url.protocol === 'https:' });
       return Astro.redirect(`${base}/enviado?${params}`, 303);
     } catch (failure) {
       error = failureMessage(failure, {

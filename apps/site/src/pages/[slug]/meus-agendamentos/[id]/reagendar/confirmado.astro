@@ -12,10 +12,14 @@ import { longDateLabel, numericDate, weekdayName } from '@/lib/painel';
 import { cancelRule } from '@/lib/portal';
 import { describe, loadPortal } from '@/lib/portal-page';
 
-/** Reagendamento confirmado (quadro 14). PROTÓTIPO: chega aqui sem gravar nada. */
+/**
+ * Reagendamento confirmado (quadro 14). Sem a API, chega aqui sem gravar nada. Com ela, já gravou: o
+ * atendimento está no horário novo, e o antigo vem na URL (`antes`) para o antes e depois.
+ */
 export const prerender = false;
 
-const portal = await loadPortal(Astro.params.slug);
+const portal = await loadPortal(Astro);
+if (portal instanceof Response) return portal;
 if (!portal) return new Response(null, { status: 404 });
 const { site, agenda, now, client, appointments } = portal;
 
@@ -29,6 +33,9 @@ const selection = readSelection(agenda, Astro.url.search, now, { checkAvailabili
 if (!selection.date || !selection.time) return Astro.redirect(`${home}/${row.id}`);
 
 const end = toClock(toMinutes(selection.time) + row.duration_min);
+const [beforeDate, beforeTime] = (Astro.url.searchParams.get('antes') ?? '').split('T');
+const before = beforeDate && beforeTime ? { date: beforeDate, start_time: beforeTime } : row;
+const beforeEnd = toClock(toMinutes(before.start_time) + row.duration_min);
 const newRule = cancelRule({ ...row, date: selection.date, start_time: selection.time }, agenda, now);
 const slot = (date: string, start: string, finish: string) => ({
   date: longDateLabel(date).replace(/ de \d{4}$/, ''),
@@ -51,12 +58,12 @@ const ics = buildIcs({
 
   <FlowStep title="Seu horário foi remarcado!" intro={`O novo encontro com ${site.profile.name} já está nos seus próximos agendamentos.`}>
     <Callout tone="success" icon="check-circle" title="Reagendamento confirmado">
-      {numericDate(selection.date)} · {selection.time}–{end}. O horário anterior, de {numericDate(row.date)} às {row.start_time}, foi
-      liberado.
+      {numericDate(selection.date)} · {selection.time}–{end}. O horário anterior, de {numericDate(before.date)} às {before.start_time},
+      foi liberado.
     </Callout>
 
     <BeforeAfter
-      before={slot(row.date, row.start_time, info.end)}
+      before={slot(before.date, before.start_time, beforeEnd)}
       after={slot(selection.date, selection.time, end)}
       service={info.service}
       who={site.profile.name}

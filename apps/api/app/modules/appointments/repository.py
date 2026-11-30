@@ -193,6 +193,18 @@ class AppointmentRepository:
         )
         return self.session.scalar(statement) or 0
 
+    def list_by_phone(self, *, business_id: UUID, phone: str) -> list[Appointment]:
+        statement = (
+            select(Appointment)
+            .where(
+                Appointment.business_id == business_id,
+                Appointment.customer_phone == phone,
+                Appointment.status != AppointmentStatus.BLOCKED,
+            )
+            .order_by(Appointment.starts_at.desc())
+        )
+        return list(self.session.scalars(statement).all())
+
     def create(self, appointment: Appointment) -> Appointment:
         self.session.add(appointment)
         self.session.flush()

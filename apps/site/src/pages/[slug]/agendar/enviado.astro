@@ -66,6 +66,7 @@ const summary: Array<{ icon: IconName; label: string; text: string; slotName: st
         data-whatsapp
         href={whatsappHref}
       />
+      {site.api && <ActionButton label="Ver meus agendamentos" variant="secondary" href={`/${site.slug}/meus-agendamentos`} />}
       <ActionButton label="Agendar outro horário" variant="ghost" href={base} />
     </div>
   </div>

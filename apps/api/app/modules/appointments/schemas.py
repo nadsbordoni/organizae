@@ -127,6 +127,16 @@ class OnlineBookingResponse(BaseModel):
     starts_at: datetime
     ends_at: datetime
     status: AppointmentStatus
+    # Opens "my bookings" for this phone in this business; returned only on booking.
+    customer_token: str | None = None
+
+
+class CustomerRescheduleRequest(BaseModel):
+    """Reschedule from the customer's own link: the link already proves the phone."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    starts_at: AwareDatetime
 
 
 class BlockCreateRequest(BaseModel):

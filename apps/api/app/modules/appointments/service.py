@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.security import create_customer_token
 from app.modules.appointments.exceptions import (
     AppointmentConflictError,
     AppointmentNotFoundError,
@@ -21,6 +22,7 @@ from app.modules.appointments.models import (
 from app.modules.appointments.notifications import (
     booking_details,
     confirmation_message,
+    customer_link,
     reminder_message,
     send_email,
 )
@@ -44,6 +46,8 @@ MAX_LISTING_RANGE = timedelta(days=31)
 # Against abuse of the public page: future bookings allowed per phone.
 MAX_FUTURE_BOOKINGS_PER_PHONE = 3
 EDITABLE_STATUSES = (AppointmentStatus.PENDING, AppointmentStatus.CONFIRMED)
+# Same default as the customer area of the site: later than this, she talks to the business.
+CUSTOMER_CANCEL_NOTICE = timedelta(hours=12)
 
 
 def build_slots(
@@ -416,6 +420,44 @@ class AppointmentService:
             self.repository.delete(block)
             self.session.commit()
 
+    def customer_access(self, *, business_id: UUID, phone: str) -> str:
+        """The signed link that lets this phone see its own bookings in this business."""
+        return create_customer_token(business_id, phone)
+
+    def customer_appointments(
+        self, *, business_id: UUID, phone: str
+    ) -> list[Appointment]:
+        return self.repository.list_by_phone(business_id=business_id, phone=phone)
+
+    def cancel_by_customer(
+        self,
+        appointment_id: UUID,
+        *,
+        business_id: UUID,
+        phone: str,
+        now: datetime | None = None,
+    ) -> Appointment:
+        with self._transaction():
+            self._lock_business(business_id)
+            now = now or datetime.now(UTC)
+            appointment = self.repository.get_by_id(
+                appointment_id, business_id=business_id
+            )
+            # Someone else's booking looks missing: ids must not be probed.
+            if appointment is None or appointment.customer_phone != phone:
+                raise AppointmentNotFoundError("Appointment not found")
+            if appointment.status not in EDITABLE_STATUSES:
+                raise InvalidBookingError("Only upcoming appointments can be cancelled")
+            if appointment.starts_at - now < CUSTOMER_CANCEL_NOTICE:
+                raise InvalidBookingError(
+                    "Cancellations close 12 hours before the appointment"
+                )
+            appointment.status = AppointmentStatus.CANCELLED
+            self.session.flush()
+            self.session.commit()
+            self.session.refresh(appointment)
+        return appointment
+
     def update_status(
         self,
         appointment_id: UUID,
@@ -505,6 +547,9 @@ class AppointmentService:
                 professional_name=names[1],
                 starts_at=appointment.starts_at,
                 tz=self.tz,
+            ),
+            link=customer_link(
+                business.slug, business_id=business.id, phone=appointment.customer_phone
             ),
         )
         return send_email(appointment.customer_email, subject, body)

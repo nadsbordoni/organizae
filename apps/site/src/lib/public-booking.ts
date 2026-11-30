@@ -81,7 +81,7 @@ export async function bookFromPanel(
 export async function bookOnline(businessId: string, serviceId: string, date: IsoDate, time: string, customer: Customer) {
   const slot = (await freeSlots(businessId, serviceId, date)).find((item) => item.time === time);
   if (!slot) throw new ApiError(409, 'This time is no longer available');
-  return api<{ id: string; status: string }>(`/public/businesses/${businessId}/appointments`, {
+  return api<{ id: string; status: string; customer_token: string | null }>(`/public/businesses/${businessId}/appointments`, {
     method: 'POST',
     body: {
       service_id: serviceId,

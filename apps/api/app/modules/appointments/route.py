@@ -23,6 +23,7 @@ from app.modules.appointments.schemas import (
     BlockCreateRequest,
     BusinessHourItem,
     BusinessHoursUpdate,
+    CustomerRescheduleRequest,
     OnlineBookingRequest,
     OnlineBookingResponse,
     PublicProfessionalResponse,
@@ -30,7 +31,7 @@ from app.modules.appointments.schemas import (
     RescheduleRequest,
 )
 from app.modules.appointments.service import AppointmentService
-from app.modules.auth.dependencies import get_current_business_id
+from app.modules.auth.dependencies import get_current_business_id, get_customer_phone
 from app.modules.professionals.models import Professional
 from app.modules.services.models import Service
 
@@ -101,8 +102,13 @@ def get_availability(
 )
 def book_online(
     business_id: UUID4, booking: OnlineBookingRequest, service: ServiceDep
-) -> Appointment:
-    return service.book_online(booking, business_id=business_id)
+) -> OnlineBookingResponse:
+    appointment = service.book_online(booking, business_id=business_id)
+    response = OnlineBookingResponse.model_validate(appointment)
+    response.customer_token = service.customer_access(
+        business_id=business_id, phone=appointment.customer_phone
+    )
+    return response
 
 
 @public_router.patch(
@@ -115,6 +121,48 @@ def reschedule_online(
     service: ServiceDep,
 ) -> Appointment:
     return service.reschedule_online(appointment_id, data, business_id=business_id)
+
+
+CustomerPhone = Annotated[str, Depends(get_customer_phone)]
+
+
+@public_router.get("/my/appointments", response_model=list[AppointmentResponse])
+def list_my_appointments(
+    business_id: UUID4, phone: CustomerPhone, service: ServiceDep
+) -> list[Appointment]:
+    return service.customer_appointments(business_id=business_id, phone=phone)
+
+
+@public_router.post(
+    "/my/appointments/{appointment_id}/cancel", response_model=OnlineBookingResponse
+)
+def cancel_my_appointment(
+    business_id: UUID4,
+    appointment_id: UUID4,
+    phone: CustomerPhone,
+    service: ServiceDep,
+) -> Appointment:
+    return service.cancel_by_customer(
+        appointment_id, business_id=business_id, phone=phone
+    )
+
+
+@public_router.patch(
+    "/my/appointments/{appointment_id}/reschedule",
+    response_model=OnlineBookingResponse,
+)
+def reschedule_my_appointment(
+    business_id: UUID4,
+    appointment_id: UUID4,
+    data: CustomerRescheduleRequest,
+    phone: CustomerPhone,
+    service: ServiceDep,
+) -> Appointment:
+    return service.reschedule_online(
+        appointment_id,
+        RescheduleRequest(starts_at=data.starts_at, customer_phone=phone),
+        business_id=business_id,
+    )
 
 
 @router.get("/business-hours", response_model=list[BusinessHourItem])

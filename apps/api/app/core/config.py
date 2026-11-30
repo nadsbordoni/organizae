@@ -33,6 +33,8 @@ class Settings(BaseSettings):
     SMTP_PASSWORD: SecretStr = SecretStr("")
     EMAIL_FROM: str = ""
     REMINDER_LEAD_TIME_HOURS: int = Field(default=24, gt=0)
+    # Address of the public site, for the "my bookings" link in e-mails. Empty: no link.
+    PUBLIC_SITE_URL: str = ""
     # Optional login created by scripts.seed_test_business for the test business.
     SEED_USER_EMAIL: str = ""
     SEED_USER_PASSWORD: SecretStr = SecretStr("")

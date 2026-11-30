@@ -234,7 +234,9 @@ def test_public_booking_needs_no_auth(api_client: tuple[TestClient, Mock]) -> No
         starts_at=at(9),
         ends_at=at(9, 30),
         status=AppointmentStatus.PENDING,
+        customer_phone="81987570102",
     )
+    appointment_service.customer_access.return_value = "acesso-da-cliente"
     response = client.post(
         f"{public_path}/appointments",
         json={
@@ -248,6 +250,10 @@ def test_public_booking_needs_no_auth(api_client: tuple[TestClient, Mock]) -> No
     assert response.status_code == 201
     assert response.json()["status"] == "PENDING"
     assert "customer_phone" not in response.json()
+    assert response.json()["customer_token"] == "acesso-da-cliente"
+    appointment_service.customer_access.assert_called_once_with(
+        business_id=business_id, phone="81987570102"
+    )
 
 
 def test_public_booking_conflict_returns_409(

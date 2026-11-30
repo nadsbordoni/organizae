@@ -3,6 +3,7 @@ import smtplib
 import ssl
 from datetime import datetime
 from email.message import EmailMessage
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 logger = logging.getLogger(__name__)
@@ -62,11 +63,29 @@ def booking_details(
     )
 
 
+def customer_link(
+    slug: str | None, *, business_id: UUID, phone: str | None
+) -> str | None:
+    """The customer's "my bookings" page, already signed in. None without a published page."""
+    from app.core.config import settings
+    from app.core.security import create_customer_token
+
+    if not (settings.PUBLIC_SITE_URL and slug and phone):
+        return None
+    token = create_customer_token(business_id, phone)
+    return f"{settings.PUBLIC_SITE_URL.rstrip('/')}/{slug}/meus-agendamentos?acesso={token}"
+
+
+def _with_link(body: str, link: str | None) -> str:
+    return f"{body}\nPara ver, remarcar ou cancelar: {link}\n" if link else body
+
+
 def confirmation_message(
     *,
     customer_name: str,
     business_name: str,
     details: str,
+    link: str | None = None,
 ) -> tuple[str, str]:
     first_name = customer_name.split()[0]
     body = (
@@ -74,7 +93,7 @@ def confirmation_message(
         f"Seu agendamento em {business_name} está confirmado.\n\n"
         f"{details}\n"
     )
-    return f"Agendamento confirmado - {business_name}", body
+    return f"Agendamento confirmado - {business_name}", _with_link(body, link)
 
 
 def reminder_message(
@@ -82,6 +101,7 @@ def reminder_message(
     customer_name: str,
     business_name: str,
     details: str,
+    link: str | None = None,
 ) -> tuple[str, str]:
     first_name = customer_name.split()[0]
     body = (
@@ -89,4 +109,4 @@ def reminder_message(
         f"Passando para lembrar do seu atendimento em {business_name}.\n\n"
         f"{details}\n"
     )
-    return f"Lembrete de agendamento - {business_name}", body
+    return f"Lembrete de agendamento - {business_name}", _with_link(body, link)

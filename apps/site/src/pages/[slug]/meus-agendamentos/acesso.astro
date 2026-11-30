@@ -1,0 +1,47 @@
+---
+import BookingPage from '@/components/agenda/BookingPage.astro';
+import ActionButton from '@/components/ActionButton.astro';
+import { BOOKING_PATH } from '@/lib/blocks';
+import { whatsappUrl } from '@/lib/links';
+import { publicSite } from '@/lib/public-site';
+
+/**
+ * Sem acesso à área da cliente: ela entra pelo link da confirmação (na tela e no e-mail), que vale
+ * 60 dias. Não há senha nem busca por telefone: o telefone sozinho não prova quem é a pessoa.
+ */
+export const prerender = false;
+
+const site = await publicSite(Astro.params.slug);
+if (!site?.agenda) return new Response(null, { status: 404 });
+const name = site.profile.name;
+---
+
+<BookingPage site={site} title="Meus agendamentos" backHref={`/${site.slug}`} backLabel={`Voltar para ${name}`}>
+  <div class="access">
+    <p class="lead">
+      Para ver, remarcar ou cancelar seus horários, abra o link do e-mail de confirmação, ou o botão "Ver meus agendamentos"
+      que aparece logo depois de agendar. Se não encontrar, fale com {name}.
+    </p>
+    <ActionButton
+      label={`Falar com ${name} no WhatsApp`}
+      icon="whatsapp"
+      href={whatsappUrl(site.agenda.request.phone, 'Oi! Queria ver meus agendamentos.')}
+      newTab
+    />
+    <ActionButton label="Agendar um horário" variant="secondary" href={`/${site.slug}/${BOOKING_PATH}`} />
+  </div>
+</BookingPage>
+
+<style>
+  .access {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .lead {
+    font-size: 0.9375rem;
+    line-height: 1.55;
+    color: var(--site-color-text-muted);
+  }
+</style>
