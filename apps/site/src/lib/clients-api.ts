@@ -39,7 +39,7 @@ const toClientRow = (client: ClientResponse): ClientRow => ({
   referral: client.referral && REFERRAL_LABELS[client.referral],
 });
 
-function clientsApi(token: string, timezone: string) {
+export function clientsApi(token: string, timezone: string) {
   return {
     async clients(): Promise<ClientRow[]> {
       // PROTÓTIPO: só a primeira página (até 100); paginar quando algum negócio passar disso.

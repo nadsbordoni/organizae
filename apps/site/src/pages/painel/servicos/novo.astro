@@ -2,9 +2,10 @@
 import PanelLayout from '@/layouts/PanelLayout.astro';
 import PanelHeading from '@/components/painel/PanelHeading.astro';
 import ServiceForm from '@/components/painel/ServiceForm.astro';
-import { demoOptions, forTenant } from '@/lib/dados-exemplo';
+import { demoOptions } from '@/lib/dados-exemplo';
 import { tenantNotConfigured } from '@/lib/painel';
 import { panelSite } from '@/lib/business';
+import { panelData } from '@/lib/panel-data';
 
 /** Novo serviço (quadro 04). Com a API: `POST /services`. */
 export const prerender = false;
@@ -13,7 +14,7 @@ const user = Astro.locals.user;
 const site = await panelSite(Astro.locals);
 if (!site) return tenantNotConfigured(user.tenantSlug);
 
-const professionals = await forTenant(user.tenantSlug, demoOptions(Astro.url, Astro.cookies)).professionals();
+const professionals = await panelData(Astro.locals, demoOptions(Astro.url, Astro.cookies)).professionals();
 ---
 
 <PanelLayout site={site} user={user} current="servicos" title="Novo serviço">

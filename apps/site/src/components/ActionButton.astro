@@ -18,6 +18,9 @@ interface Props {
   iconPosition?: 'start' | 'end';
   href?: string;
   type?: 'button' | 'submit';
+  /** No botão de envio: qual ação o formulário recebe, quando há mais de uma. */
+  name?: string;
+  value?: string;
   disabled?: boolean;
   /** Ocupa a largura da coluna. */
   full?: boolean;
@@ -36,6 +39,8 @@ const {
   iconPosition = 'start',
   href,
   type = 'button',
+  name,
+  value,
   disabled = false,
   full = true,
   download,
@@ -55,7 +60,7 @@ const stateProps = href
       ...(newTab ? { target: '_blank', rel: 'noopener noreferrer' } : {}),
       ...(disabled ? { 'aria-disabled': true, tabindex: -1 } : {}),
     }
-  : { type, disabled };
+  : { type, disabled, name, value };
 ---
 
 <Tag

@@ -26,7 +26,7 @@ if (!site) return tenantNotConfigured(user.tenantSlug);
 
 const agora = nowInBusinessTime(site.agenda?.timezone ?? 'America/Sao_Paulo');
 const hoje = agora.date;
-const { summaries } = await loadIntelligence(Astro.url, site, hoje);
+const { summaries } = await loadIntelligence(Astro.url, Astro.locals, site, hoje);
 const owner = firstName(user.name) ?? 'você';
 const { away, eligible } = recoveryAudience(summaries);
 const recipients = pickRecipients(eligible, Astro.url.searchParams.get('clientes'));

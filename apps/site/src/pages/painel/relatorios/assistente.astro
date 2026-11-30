@@ -26,7 +26,7 @@ const site = await panelSite(Astro.locals);
 if (!site) return tenantNotConfigured(user.tenantSlug);
 
 const hoje = nowInBusinessTime(site.agenda?.timezone ?? 'America/Sao_Paulo').date;
-const { dados, entries, categories, groups, period, summaries, nextWeek } = await loadIntelligence(Astro.url, site, hoje);
+const { dados, entries, categories, groups, period, summaries, nextWeek } = await loadIntelligence(Astro.url, Astro.locals, site, hoje);
 const owner = firstName(user.name) ?? 'você';
 const fresh = Astro.url.searchParams.has('nova');
 

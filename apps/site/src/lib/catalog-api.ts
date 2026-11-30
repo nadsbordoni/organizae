@@ -111,3 +111,20 @@ export async function saveSetupCatalog(token: string, json: string): Promise<voi
     }
   }
 }
+
+/**
+ * O agendamento online sempre escolhe uma profissional. No negócio de uma pessoa só, a dona é essa
+ * profissional: sem nenhuma cadastrada, ela entra com todos os serviços; sendo a única, recebe os novos.
+ */
+export async function ensureOwnerProfessional(token: string, ownerName: string): Promise<void> {
+  const [professionals, services] = await Promise.all([
+    api<Array<{ id: string }>>('/professionals?limit=100', { token }),
+    api<ServiceResponse[]>('/services', { token }),
+  ]);
+  const serviceIds = services.filter((service) => service.is_active).map((service) => service.id);
+  if (!professionals.length) {
+    await api('/professionals', { method: 'POST', token, body: { name: ownerName, service_ids: serviceIds } });
+  } else if (professionals.length === 1) {
+    await api(`/professionals/${professionals[0]!.id}/services`, { method: 'PUT', token, body: { service_ids: serviceIds } });
+  }
+}

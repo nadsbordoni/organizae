@@ -9,15 +9,17 @@ import PanelHeading from '@/components/painel/PanelHeading.astro';
 import PanelSection from '@/components/painel/PanelSection.astro';
 import PanelTable from '@/components/painel/PanelTable.astro';
 import StatCard from '@/components/painel/StatCard.astro';
-import { addDays, nowInBusinessTime, toMinutes } from '@/lib/agenda';
+import { addDays, nowInBusinessTime, toClock, toMinutes } from '@/lib/agenda';
 import { occupiesSlot } from '@/lib/dashboard-status';
-import { avisosDemonstracao, forTenant } from '@/lib/dados-exemplo';
+import { avisosDemonstracao } from '@/lib/dados-exemplo';
 import { numericDate, serviceNames, tenantNotConfigured } from '@/lib/painel';
 import { panelSite } from '@/lib/business';
+import { panelData } from '@/lib/panel-data';
 
 /**
  * Notificações (quadro 05 do protótipo), com as notificações à esquerda para serem o centro da tela.
- * Os avisos são DEMONSTRAÇÃO; o filtro vive na URL (`?f=nao-lidas`).
+ * Com a API, os avisos são os agendamentos criados hoje pela página pública e os cancelados; o
+ * back ainda não guarda o que foi lido. Sem ela, DEMONSTRAÇÃO. O filtro vive na URL (`?f=nao-lidas`).
  */
 export const prerender = false;
 
@@ -29,14 +31,26 @@ const agenda = site.agenda;
 const agora = nowInBusinessTime(agenda?.timezone ?? 'America/Sao_Paulo');
 const hoje = agora.date;
 
-const avisos = avisosDemonstracao(hoje);
+const dados = panelData(Astro.locals);
+const avisos =
+  user.sessionId === 'api'
+    ? (await dados.appointmentsBetween(addDays(hoje, -1), addDays(hoje, 90)))
+        .filter((row) => row.origin === 'site' && nowInBusinessTime(agenda?.timezone ?? 'America/Sao_Paulo', new Date(row.created_at)).date === hoje)
+        .map((row) => ({
+          id: String(row.id),
+          kind: row.status === 'cancelled' ? ('cancelled' as const) : ('created' as const),
+          at: toClock(nowInBusinessTime(agenda?.timezone ?? 'America/Sao_Paulo', new Date(row.created_at)).minutes),
+          read: false,
+          row,
+        }))
+        .sort((a, b) => b.at.localeCompare(a.at))
+    : avisosDemonstracao(hoje);
 const naoLidas = avisos.filter((a) => !a.read);
 const soNaoLidas = Astro.url.searchParams.get('f') === 'nao-lidas';
 const lista = soNaoLidas ? naoLidas : avisos;
 const novos = avisos.filter((a) => a.kind === 'created').length;
 const cancelamentos = avisos.filter((a) => a.kind === 'cancelled').length;
 
-const dados = forTenant(user.tenantSlug);
 // O atendimento em andamento ainda conta como próximo.
 const proximos = (await dados.appointmentsBetween(hoje, addDays(hoje, 7)))
   .filter((m) => occupiesSlot(m.status))

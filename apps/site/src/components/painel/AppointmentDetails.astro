@@ -1,4 +1,5 @@
 ---
+import ActionButton from '@/components/ActionButton.astro';
 import Icon from '@/components/Icon.astro';
 import StatusBadge from './StatusBadge.astro';
 import { formatDuration } from '@/lib/agenda';
@@ -9,7 +10,8 @@ import type { AppointmentRow } from '@/types/painel';
 
 /**
  * Detalhes de uma marcação num popover nativo: fecha com Esc, tocando fora ou no ×, sem JavaScript.
- * Fica na camada de cima da página, então o `overflow: hidden` da grade não o corta.
+ * Fica na camada de cima da página, então o `overflow: hidden` da grade não o corta. Com a API, o
+ * pedido a confirmar ganha "Confirmar", e o que ainda vai acontecer, "Cancelar atendimento".
  */
 interface Props {
   id: string;
@@ -20,6 +22,10 @@ interface Props {
 const { id, row, agenda } = Astro.props;
 
 const price = catalogTotal([row], agenda);
+const live = Astro.locals.user?.sessionId === 'api';
+const canConfirm = live && row.status === 'pending';
+const canCancel = live && (row.status === 'pending' || row.status === 'confirmed');
+const next = Astro.url.pathname + Astro.url.search;
 ---
 
 <div class="det" id={id} popover aria-labelledby={`${id}-titulo`}>
@@ -80,6 +86,17 @@ const price = catalogTotal([row], agenda);
       <dd>{row.origin === 'site' ? 'Pedido pelo site' : 'Marcado no painel'}</dd>
     </div>
   </dl>
+
+  {
+    (canConfirm || canCancel) && (
+      <form class="det__actions" method="post" action="/api/agendamento">
+        <input type="hidden" name="id" value={String(row.id)} />
+        <input type="hidden" name="next" value={next} />
+        {canConfirm && <ActionButton label="Confirmar" type="submit" name="acao" value="confirmar" />}
+        {canCancel && <ActionButton label="Cancelar atendimento" variant="secondary" type="submit" name="acao" value="cancelar" />}
+      </form>
+    )
+  }
 </div>
 
 <style>
@@ -94,6 +111,13 @@ const price = catalogTotal([row], agenda);
     color: var(--site-color-text);
     box-shadow: 0 24px 60px rgba(31, 31, 31, 0.18);
     overflow-y: auto;
+  }
+
+  .det__actions {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    margin-top: 24px;
   }
 
   .det::backdrop {

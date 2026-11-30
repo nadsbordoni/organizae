@@ -25,7 +25,7 @@ const site = await panelSite(Astro.locals);
 if (!site) return tenantNotConfigured(user.tenantSlug);
 
 const hoje = nowInBusinessTime(site.agenda?.timezone ?? 'America/Sao_Paulo').date;
-const { entries, categories, groups, months, period } = await loadFinance(Astro.url, user.tenantSlug, hoje);
+const { entries, categories, groups, months, period } = await loadFinance(Astro.url, Astro.locals, hoje);
 
 const now = resultOf(entries, period, groups);
 const before = resultOf(entries, period.previous, groups);

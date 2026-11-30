@@ -20,7 +20,7 @@ const site = await panelSite(Astro.locals);
 if (!site) return tenantNotConfigured(user.tenantSlug);
 
 const hoje = nowInBusinessTime(site.agenda?.timezone ?? 'America/Sao_Paulo').date;
-const { entries, categories } = await loadFinance(Astro.url, user.tenantSlug, hoje);
+const { entries, categories } = await loadFinance(Astro.url, Astro.locals, hoje);
 
 const type: FinancialType = Astro.url.searchParams.get('tipo') === 'despesa' ? 'EXPENSE' : 'INCOME';
 const noun = type === 'INCOME' ? 'receita' : 'despesa';

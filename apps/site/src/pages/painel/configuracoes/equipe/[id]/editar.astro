@@ -3,9 +3,10 @@ import SettingsLayout from '@/layouts/SettingsLayout.astro';
 import ProfessionalForm from '@/components/painel/ProfessionalForm.astro';
 import SectionHeader from '@/components/painel/SectionHeader.astro';
 import { nowInBusinessTime } from '@/lib/agenda';
-import { demoOptions, forTenant } from '@/lib/dados-exemplo';
+import { demoOptions } from '@/lib/dados-exemplo';
 import { tenantNotConfigured } from '@/lib/painel';
 import { panelSite } from '@/lib/business';
+import { panelData } from '@/lib/panel-data';
 
 /** Editar profissional (quadro 04). Com a API: `PATCH /professionals/{id}` e `PUT /professionals/{id}/services`. */
 export const prerender = false;
@@ -14,7 +15,7 @@ const user = Astro.locals.user;
 const site = await panelSite(Astro.locals);
 if (!site) return tenantNotConfigured(user.tenantSlug);
 
-const dados = forTenant(user.tenantSlug, demoOptions(Astro.url, Astro.cookies));
+const dados = panelData(Astro.locals, demoOptions(Astro.url, Astro.cookies));
 const professional = await dados.professional(Astro.params.id ?? '');
 if (!professional) return new Response(null, { status: 404 });
 

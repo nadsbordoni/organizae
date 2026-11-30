@@ -26,7 +26,7 @@ const site = await panelSite(Astro.locals);
 if (!site) return tenantNotConfigured(user.tenantSlug);
 
 const hoje = nowInBusinessTime(site.agenda?.timezone ?? 'America/Sao_Paulo').date;
-const { entries, period, summaries, nextWeek } = await loadIntelligence(Astro.url, site, hoje);
+const { entries, period, summaries, nextWeek } = await loadIntelligence(Astro.url, Astro.locals, site, hoje);
 
 const alert = financialAlerts(entries, period, period.previous, hoje)[0];
 const quiet = site.agenda ? quietestDay(site.agenda, nextWeek, hoje) : undefined;

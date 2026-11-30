@@ -12,11 +12,12 @@ import StatCard from '@/components/painel/StatCard.astro';
 import StatusBadge from '@/components/painel/StatusBadge.astro';
 import { nowInBusinessTime } from '@/lib/agenda';
 import { catalogServices, serviceState } from '@/lib/catalog';
-import { demoOptions, forTenant } from '@/lib/dados-exemplo';
+import { demoOptions } from '@/lib/dados-exemplo';
 import { formatPhone, tenantNotConfigured } from '@/lib/painel';
 import { matchesProfessional, roleLabel, teamAgenda, timeOffLabel } from '@/lib/team';
 import type { AgendaState } from '@/lib/team';
 import { panelSite } from '@/lib/business';
+import { panelData } from '@/lib/panel-data';
 
 /**
  * Equipe (quadro 04), dentro das Configurações. A coluna Agenda diz se a pessoa recebe agendamentos
@@ -31,7 +32,7 @@ if (!site) return tenantNotConfigured(user.tenantSlug);
 
 const hoje = nowInBusinessTime(site.agenda?.timezone ?? 'America/Sao_Paulo').date;
 const demo = demoOptions(Astro.url, Astro.cookies);
-const dados = forTenant(user.tenantSlug, demo);
+const dados = panelData(Astro.locals, demo);
 const timeOff = await dados.timeOff();
 const people = (await dados.professionals()).map((p) => ({ ...p, agenda: teamAgenda(p, timeOff, hoje) }));
 const owner = people.find((p) => p.role === 'owner');

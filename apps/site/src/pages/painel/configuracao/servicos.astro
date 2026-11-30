@@ -4,7 +4,7 @@ import ActionButton from '@/components/ActionButton.astro';
 import Icon from '@/components/Icon.astro';
 import TextField from '@/components/TextField.astro';
 import { currentBusiness } from '@/lib/business';
-import { saveSetupCatalog, setupCatalog } from '@/lib/catalog-api';
+import { ensureOwnerProfessional, saveSetupCatalog, setupCatalog } from '@/lib/catalog-api';
 import { failureMessage } from '@/lib/form-post';
 import { SETUP_STEPS } from '@/lib/setup';
 
@@ -24,6 +24,7 @@ if (business && token && Astro.request.method === 'POST') {
   sent = String((await Astro.request.formData()).get('servicos') ?? '[]');
   try {
     await saveSetupCatalog(token, sent);
+    await ensureOwnerProfessional(token, Astro.locals.user.name ?? business.name);
     return Astro.redirect(SETUP_STEPS[4]!.href, 303);
   } catch (failure) {
     error =

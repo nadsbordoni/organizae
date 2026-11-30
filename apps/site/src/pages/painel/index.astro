@@ -28,7 +28,7 @@ if (!site) return tenantNotConfigured(user.tenantSlug);
 
 const agenda = site.agenda;
 const hoje = nowInBusinessTime(agenda?.timezone ?? 'America/Sao_Paulo').date;
-const { dados, entries, groups, period } = await loadFinance(Astro.url, user.tenantSlug, hoje);
+const { dados, entries, groups, period } = await loadFinance(Astro.url, Astro.locals, hoje);
 
 const now = resultOf(entries, period, groups);
 const before = resultOf(entries, period.previous, groups);

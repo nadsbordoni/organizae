@@ -8,6 +8,7 @@ import { loadCatalog } from './catalog-api';
 
 export interface AppointmentResponse {
   id: string;
+  professional_id: string | null;
   service_id: string | null;
   customer_name: string | null;
   customer_phone: string | null;
