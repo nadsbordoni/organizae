@@ -8,11 +8,11 @@ import PanelHeading from '@/components/painel/PanelHeading.astro';
 import PanelSection from '@/components/painel/PanelSection.astro';
 import PanelTable from '@/components/painel/PanelTable.astro';
 import StatCard from '@/components/painel/StatCard.astro';
-import { getSite } from '@/config';
 import { nowInBusinessTime } from '@/lib/agenda';
 import { change, entryStatus, inPeriod, money, monthName, monthTitle, percent, resultOf, wholeMonth } from '@/lib/finance';
 import { loadFinance } from '@/lib/finance-page';
 import { numericDate, tenantNotConfigured } from '@/lib/painel';
+import { panelSite } from '@/lib/business';
 
 /**
  * Financeiro, aba Despesas e notas (quadro 07). Notas fiscais ainda não existem no back: as notas
@@ -21,7 +21,7 @@ import { numericDate, tenantNotConfigured } from '@/lib/painel';
 export const prerender = false;
 
 const user = Astro.locals.user;
-const site = getSite(user.tenantSlug);
+const site = await panelSite(Astro.locals);
 if (!site) return tenantNotConfigured(user.tenantSlug);
 
 const hoje = nowInBusinessTime(site.agenda?.timezone ?? 'America/Sao_Paulo').date;

@@ -8,12 +8,12 @@ import Initials from '@/components/painel/Initials.astro';
 import PanelHeading from '@/components/painel/PanelHeading.astro';
 import PanelTable from '@/components/painel/PanelTable.astro';
 import ReportTabs from '@/components/painel/ReportTabs.astro';
-import { getSite } from '@/config';
 import { nowInBusinessTime } from '@/lib/agenda';
 import { AWAY_AFTER_DAYS } from '@/lib/clients';
 import { pickRecipients, recoveryAudience, recoveryMessage } from '@/lib/insights';
 import { loadIntelligence } from '@/lib/intelligence-page';
 import { firstName, numericDate, tenantNotConfigured } from '@/lib/painel';
+import { panelSite } from '@/lib/business';
 
 /**
  * Campanha de recuperação, passo 2 (quadro 17): a dona confere e autoriza. Ação sensível: o botão só
@@ -22,7 +22,7 @@ import { firstName, numericDate, tenantNotConfigured } from '@/lib/painel';
 export const prerender = false;
 
 const user = Astro.locals.user;
-const site = getSite(user.tenantSlug);
+const site = await panelSite(Astro.locals);
 if (!site) return tenantNotConfigured(user.tenantSlug);
 
 const hoje = nowInBusinessTime(site.agenda?.timezone ?? 'America/Sao_Paulo').date;

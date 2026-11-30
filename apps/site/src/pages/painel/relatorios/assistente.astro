@@ -5,7 +5,6 @@ import Icon from '@/components/Icon.astro';
 import RobotName from '@/components/RobotName.astro';
 import PanelHeading from '@/components/painel/PanelHeading.astro';
 import ReportTabs from '@/components/painel/ReportTabs.astro';
-import { getSite } from '@/config';
 import { nowInBusinessTime } from '@/lib/agenda';
 import { ROBOT_NAME, ROBOT_SPOKEN } from '@/lib/robot';
 import { DEMO_SERVICE_COSTS, DEMO_TAX_RATE } from '@/lib/demo-finance';
@@ -13,6 +12,7 @@ import { change, inPeriod, money, moneyChange, monthName, monthShort, percent, r
 import { highValue, quietestDay, recoveryAudience } from '@/lib/insights';
 import { loadIntelligence } from '@/lib/intelligence-page';
 import { firstName, longDateLabel, numericDate, tenantNotConfigured, weekdayName } from '@/lib/painel';
+import { panelSite } from '@/lib/business';
 
 /**
  * Assistente (quadro 17). PROTÓTIPO: a conversa de abertura e as respostas às perguntas sugeridas saem
@@ -22,7 +22,7 @@ import { firstName, longDateLabel, numericDate, tenantNotConfigured, weekdayName
 export const prerender = false;
 
 const user = Astro.locals.user;
-const site = getSite(user.tenantSlug);
+const site = await panelSite(Astro.locals);
 if (!site) return tenantNotConfigured(user.tenantSlug);
 
 const hoje = nowInBusinessTime(site.agenda?.timezone ?? 'America/Sao_Paulo').date;

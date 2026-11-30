@@ -2,16 +2,16 @@
 import PanelLayout from '@/layouts/PanelLayout.astro';
 import EntryForm from '@/components/painel/EntryForm.astro';
 import PanelHeading from '@/components/painel/PanelHeading.astro';
-import { getSite } from '@/config';
 import { nowInBusinessTime } from '@/lib/agenda';
 import { loadFinance } from '@/lib/finance-page';
 import { tenantNotConfigured } from '@/lib/painel';
+import { panelSite } from '@/lib/business';
 
 /** Editar um lançamento, aberto pelo ⋯ das despesas. Com a API: `PATCH /financial-entries/{id}`. */
 export const prerender = false;
 
 const user = Astro.locals.user;
-const site = getSite(user.tenantSlug);
+const site = await panelSite(Astro.locals);
 if (!site) return tenantNotConfigured(user.tenantSlug);
 
 const hoje = nowInBusinessTime(site.agenda?.timezone ?? 'America/Sao_Paulo').date;

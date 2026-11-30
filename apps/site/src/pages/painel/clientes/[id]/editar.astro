@@ -3,15 +3,15 @@ import PanelLayout from '@/layouts/PanelLayout.astro';
 import FormAlert from '@/components/FormAlert.astro';
 import ClientForm from '@/components/painel/ClientForm.astro';
 import PanelHeading from '@/components/painel/PanelHeading.astro';
-import { getSite } from '@/config';
 import { clientData, clientError, draftClient, readClientForm, saveClient } from '@/lib/clients-api';
 import { tenantNotConfigured } from '@/lib/painel';
+import { panelSite } from '@/lib/business';
 
 /** Edição do cadastro, aberta pela ficha. Com a API: `PATCH /clients/{id}`. */
 export const prerender = false;
 
 const user = Astro.locals.user;
-const site = getSite(user.tenantSlug);
+const site = await panelSite(Astro.locals);
 if (!site) return tenantNotConfigured(user.tenantSlug);
 
 const { live, dados } = await clientData(Astro.locals.token, user.tenantSlug, site.agenda);

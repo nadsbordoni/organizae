@@ -1,7 +1,8 @@
 import type { Agenda, DayHours, IsoDate, Weekday } from '@/types/agenda';
 import type { AppointmentRow } from '@/types/painel';
-import { WEEKDAYS, addDays, formatPrice, nowInBusinessTime, toClock } from './agenda';
+import { WEEKDAYS, addDays, nowInBusinessTime, toClock } from './agenda';
 import { api } from './api';
+import { loadCatalog } from './catalog-api';
 
 /** Agenda do painel com os dados do negócio logado (`GET /appointments`, `/business-hours`, `/services`). */
 
@@ -23,13 +24,6 @@ interface BusinessHourResponse {
   weekday: number;
   opens_at: string;
   closes_at: string;
-}
-
-interface ServiceResponse {
-  id: string;
-  name: string;
-  price: string;
-  duration_minutes: number;
 }
 
 const STATUS = { PENDING: 'pending', CONFIRMED: 'confirmed', CANCELLED: 'cancelled' } as const;
@@ -106,9 +100,9 @@ function toWeekHours(windows: BusinessHourResponse[]): Partial<Record<Weekday, D
  * cadastrou o horário, e a grade usa um expediente só para desenhar (seg a sáb, 08h às 18h).
  */
 export async function businessAgenda(token: string, base: Agenda | undefined): Promise<{ agenda: Agenda; hoursMissing: boolean }> {
-  const [windows, services] = await Promise.all([
+  const [windows, categories] = await Promise.all([
     api<BusinessHourResponse[]>('/business-hours', { token }),
-    api<ServiceResponse[]>('/services', { token }),
+    loadCatalog(token),
   ]);
   const hoursMissing = windows.length === 0;
   const hours = hoursMissing
@@ -122,18 +116,7 @@ export async function businessAgenda(token: string, base: Agenda | undefined): P
       request: base?.request ?? { via: 'whatsapp', phone: '' },
       hours,
       exceptions: [],
-      categories: [
-        {
-          id: 'servicos',
-          name: 'Serviços',
-          services: services.map((service) => ({
-            id: service.id,
-            name: service.name,
-            durationMinutes: service.duration_minutes,
-            price: formatPrice(Math.round(Number(service.price) * 100)),
-          })),
-        },
-      ],
+      categories,
     },
   };
 }

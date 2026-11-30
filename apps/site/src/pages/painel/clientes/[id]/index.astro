@@ -9,11 +9,11 @@ import PanelSection from '@/components/painel/PanelSection.astro';
 import PanelTable from '@/components/painel/PanelTable.astro';
 import StatCard from '@/components/painel/StatCard.astro';
 import StatusBadge from '@/components/painel/StatusBadge.astro';
-import { getSite } from '@/config';
 import { formatPrice, nowInBusinessTime } from '@/lib/agenda';
 import { CLIENT_STATUS, statusDetail, summarize } from '@/lib/clients';
 import { clientData } from '@/lib/clients-api';
 import { whatsappUrl } from '@/lib/links';
+import { panelSite } from '@/lib/business';
 import {
   STATUS_BADGE,
   birthdayLabel,
@@ -36,7 +36,7 @@ export const prerender = false;
 const HISTORY_PREVIEW = 5;
 
 const user = Astro.locals.user;
-const site = getSite(user.tenantSlug);
+const site = await panelSite(Astro.locals);
 if (!site) return tenantNotConfigured(user.tenantSlug);
 
 const { dados, agenda } = await clientData(Astro.locals.token, user.tenantSlug, site.agenda);

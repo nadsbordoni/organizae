@@ -2,15 +2,15 @@
 import SettingsLayout from '@/layouts/SettingsLayout.astro';
 import ProfessionalForm from '@/components/painel/ProfessionalForm.astro';
 import SectionHeader from '@/components/painel/SectionHeader.astro';
-import { getSite } from '@/config';
 import { nowInBusinessTime } from '@/lib/agenda';
 import { tenantNotConfigured } from '@/lib/painel';
+import { panelSite } from '@/lib/business';
 
 /** Adicionar profissional (quadro 04). Com a API: `POST /professionals`. */
 export const prerender = false;
 
 const user = Astro.locals.user;
-const site = getSite(user.tenantSlug);
+const site = await panelSite(Astro.locals);
 if (!site) return tenantNotConfigured(user.tenantSlug);
 
 const hoje = nowInBusinessTime(site.agenda?.timezone ?? 'America/Sao_Paulo').date;

@@ -5,10 +5,10 @@ import Callout from '@/components/Callout.astro';
 import Icon from '@/components/Icon.astro';
 import ActionsMenu from '@/components/painel/ActionsMenu.astro';
 import PanelHeading from '@/components/painel/PanelHeading.astro';
-import { getSite } from '@/config';
 import { formatDuration } from '@/lib/agenda';
 import { SERVICE_STATE, serviceState } from '@/lib/catalog';
 import { compactPrice, tenantNotConfigured } from '@/lib/painel';
+import { panelSite } from '@/lib/business';
 
 /**
  * Catálogo de serviços (quadro 04), agrupado por categoria como aparece no agendamento: o
@@ -18,7 +18,7 @@ import { compactPrice, tenantNotConfigured } from '@/lib/painel';
 export const prerender = false;
 
 const user = Astro.locals.user;
-const site = getSite(user.tenantSlug);
+const site = await panelSite(Astro.locals);
 if (!site) return tenantNotConfigured(user.tenantSlug);
 
 const categories = site.agenda?.categories ?? [];

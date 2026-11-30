@@ -10,13 +10,13 @@ import PanelSection from '@/components/painel/PanelSection.astro';
 import PeriodBar from '@/components/painel/PeriodBar.astro';
 import ReportTabs from '@/components/painel/ReportTabs.astro';
 import StatCard from '@/components/painel/StatCard.astro';
-import { getSite } from '@/config';
 import { nowInBusinessTime } from '@/lib/agenda';
 import { csvHref } from '@/lib/csv';
 import { change, flowBy, money, monthName, monthTitle, percent, resultOf, slices, totalsByGroup } from '@/lib/finance';
 import type { Range } from '@/lib/finance';
 import { loadFinance } from '@/lib/finance-page';
 import { tenantNotConfigured } from '@/lib/painel';
+import { panelSite } from '@/lib/business';
 
 /**
  * Balanço mensal (quadro 07), a primeira aba de Relatórios. A "Leitura do Organizaê" é uma frase montada
@@ -25,7 +25,7 @@ import { tenantNotConfigured } from '@/lib/painel';
 export const prerender = false;
 
 const user = Astro.locals.user;
-const site = getSite(user.tenantSlug);
+const site = await panelSite(Astro.locals);
 if (!site) return tenantNotConfigured(user.tenantSlug);
 
 const hoje = nowInBusinessTime(site.agenda?.timezone ?? 'America/Sao_Paulo').date;

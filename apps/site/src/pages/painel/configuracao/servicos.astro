@@ -3,12 +3,40 @@ import SetupLayout from '@/layouts/SetupLayout.astro';
 import ActionButton from '@/components/ActionButton.astro';
 import Icon from '@/components/Icon.astro';
 import TextField from '@/components/TextField.astro';
+import { currentBusiness } from '@/lib/business';
+import { saveSetupCatalog, setupCatalog } from '@/lib/catalog-api';
+import { failureMessage } from '@/lib/form-post';
+import { SETUP_STEPS } from '@/lib/setup';
 
 /**
  * Configuração, passo 4: categorias com serviços dentro, como a cliente vê no agendamento. Com a
- * API: `POST /api/v1/categories` e `POST /api/v1/services`. A lista viaja como JSON no campo
+ * API, grava em `/categories` e `/services` (`saveSetupCatalog`). A lista viaja como JSON no campo
  * escondido `servicos`; os campos dos formulários de adicionar não têm `name` e não são guardados.
  */
+export const prerender = false;
+
+const business = await currentBusiness(Astro.locals);
+const token = Astro.locals.token;
+let error: string | undefined;
+let sent: string | undefined;
+
+if (business && token && Astro.request.method === 'POST') {
+  sent = String((await Astro.request.formData()).get('servicos') ?? '[]');
+  try {
+    await saveSetupCatalog(token, sent);
+    return Astro.redirect(SETUP_STEPS[4]!.href, 303);
+  } catch (failure) {
+    error =
+      failure instanceof SyntaxError
+        ? 'Não foi possível ler a lista de serviços. Recarregue a página e tente de novo.'
+        : failureMessage(failure, {
+            price: 'Confira os preços: use o formato R$ 90 ou R$ 90,50.',
+            duration_minutes: 'Confira a duração dos serviços.',
+            name: 'Confira os nomes das categorias e dos serviços.',
+            conflict: 'Já existe uma categoria ou um serviço com esse nome.',
+          });
+  }
+}
 const EXEMPLO = [
   {
     name: 'Cabelo',
@@ -21,14 +49,19 @@ const EXEMPLO = [
   },
 ];
 const DURACOES = ['15', '30', '45', '60', '75', '90', '120', '150', '180', '240'];
+// Com a API, o que o negócio já tem; um catálogo vazio começa com o exemplo, para mostrar o formato.
+const saved = business && token ? await setupCatalog(token) : [];
+const catalog = sent ?? JSON.stringify(saved.length ? saved : EXEMPLO);
 ---
 
 <SetupLayout
   step={4}
   title="O que você oferece?"
   intro="Organize seus serviços em categorias, do jeito que suas clientes vão ver."
+  saves={Boolean(business)}
+  error={error}
 >
-  <input type="hidden" name="servicos" value={JSON.stringify(EXEMPLO)} data-catalog-value />
+  <input type="hidden" name="servicos" value={catalog} data-catalog-value />
 
   <div class="cats" data-catalog-list></div>
   <p class="error" role="alert" hidden data-catalog-error></p>

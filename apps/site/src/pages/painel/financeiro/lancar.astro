@@ -5,18 +5,18 @@ import EntryForm from '@/components/painel/EntryForm.astro';
 import PanelHeading from '@/components/painel/PanelHeading.astro';
 import PanelSection from '@/components/painel/PanelSection.astro';
 import PanelTable from '@/components/painel/PanelTable.astro';
-import { getSite } from '@/config';
 import { nowInBusinessTime } from '@/lib/agenda';
 import { money, monthTitle } from '@/lib/finance';
 import { loadFinance } from '@/lib/finance-page';
 import { numericDate, tenantNotConfigured } from '@/lib/painel';
 import type { FinancialType } from '@/types/painel';
+import { panelSite } from '@/lib/business';
 
 /** Lançar receita ou despesa (quadro 07). O tipo vive na URL (`?tipo=despesa`), e o título acompanha. */
 export const prerender = false;
 
 const user = Astro.locals.user;
-const site = getSite(user.tenantSlug);
+const site = await panelSite(Astro.locals);
 if (!site) return tenantNotConfigured(user.tenantSlug);
 
 const hoje = nowInBusinessTime(site.agenda?.timezone ?? 'America/Sao_Paulo').date;

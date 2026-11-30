@@ -2,34 +2,78 @@
 import SettingsLayout from '@/layouts/SettingsLayout.astro';
 import ActionButton from '@/components/ActionButton.astro';
 import Callout from '@/components/Callout.astro';
+import FormAlert from '@/components/FormAlert.astro';
 import LogoPicker from '@/components/LogoPicker.astro';
 import TextField from '@/components/TextField.astro';
 import SectionHeader from '@/components/painel/SectionHeader.astro';
-import { getSite } from '@/config';
-import { BUSINESS_SEGMENTS, formatPhone, tenantNotConfigured } from '@/lib/painel';
+import { api } from '@/lib/api';
+import { categoryOptions, currentBusiness, onlyDigits, panelSite } from '@/lib/business';
+import { failureMessage, readForm } from '@/lib/form-post';
+import { formatPhone, tenantNotConfigured } from '@/lib/painel';
 
 /**
- * Configurações do negócio (quadro 04). Com a API: `PATCH /businesses/{id}`; o e-mail comercial
- * ainda não existe no back.
- * PROTÓTIPO: salvar só valida e volta com `?salvo`.
+ * Configurações do negócio (quadro 04). Com a API: `PATCH /businesses/{id}`. O e-mail comercial
+ * ainda não existe no back, então só aparece na demonstração; lá, salvar só valida e volta com `?salvo`.
  */
 export const prerender = false;
 
 const user = Astro.locals.user;
-const site = getSite(user.tenantSlug);
+const site = await panelSite(Astro.locals);
 if (!site) return tenantNotConfigured(user.tenantSlug);
 
+const business = await currentBusiness(Astro.locals);
+const categories = await categoryOptions();
 const { profile } = site;
-const businessName = [profile.name, profile.nameSuffix].filter(Boolean).join(' ');
-// O segmento ainda não mora na configuração do site: o exemplo é de unhas.
-const segment = 'Unhas';
 const whatsapp = site.agenda?.request.phone;
+const values = {
+  negocio: [profile.name, profile.nameSuffix].filter(Boolean).join(' '),
+  // Sem a API, o segmento não mora na configuração do site: o exemplo é de unhas.
+  categoria: business ? String(business.category_id) : 'Unhas',
+  telefone: whatsapp ? formatPhone(whatsapp) : '',
+  descricao: business ? (business.description ?? '') : (profile.headline ?? ''),
+};
 const saved = Astro.url.searchParams.has('salvo');
+let error: string | undefined;
+
+if (business && Astro.request.method === 'POST') {
+  const field = await readForm(Astro.request);
+  Object.assign(values, {
+    negocio: field('negocio'),
+    categoria: field('categoria'),
+    telefone: field('telefone'),
+    descricao: field('descricao'),
+  });
+  const phone = onlyDigits(values.telefone);
+  if (phone.length < 10 || phone.length > 13) {
+    error = 'Confira o WhatsApp, com DDD.';
+  } else {
+    try {
+      await api(`/businesses/${business.id}`, {
+        method: 'PATCH',
+        token: Astro.locals.token,
+        body: {
+          name: values.negocio,
+          category_id: Number(values.categoria),
+          whatsapp: phone,
+          description: values.descricao || null,
+        },
+      });
+      return Astro.redirect('/painel/configuracoes?salvo', 303);
+    } catch (failure) {
+      error = failureMessage(failure, {
+        name: 'Confira o nome do negócio.',
+        category_id: 'Escolha uma categoria.',
+        whatsapp: 'Confira o WhatsApp, com DDD.',
+        description: 'Confira a descrição.',
+      });
+    }
+  }
+}
 ---
 
 <SettingsLayout site={site} user={user} section="negocio" title="Configurações">
   <SectionHeader title="Negócio" intro="Atualize as informações que aparecem para seus clientes.">
-    <span class="state" aria-live="polite" data-save-state>Salvo</span>
+    <span class="state" aria-live="polite" data-save-state>{error ? 'Alterações não salvas' : 'Salvo'}</span>
   </SectionHeader>
 
   {
@@ -40,16 +84,24 @@ const saved = Astro.url.searchParams.has('salvo');
     )
   }
 
-  <form class="card" method="post" action="/painel/configuracoes?salvo" data-prototype="transient" data-settings-form>
+  {error && <FormAlert message={error} />}
+
+  <form
+    class="card"
+    method="post"
+    action={business ? '/painel/configuracoes' : '/painel/configuracoes?salvo'}
+    data-prototype={business ? undefined : 'transient'}
+    data-settings-form
+  >
     <div class="card__logo">
-      <LogoPicker nameInput="negocio" name={businessName} />
+      <LogoPicker nameInput="negocio" name={values.negocio} />
     </div>
     <div class="card__row">
-      <TextField id="negocio" label="Nome do negócio" autocomplete="organization" maxlength={80} value={businessName} required />
-      <TextField id="categoria" label="Categoria" options={BUSINESS_SEGMENTS} value={segment} required />
+      <TextField id="negocio" label="Nome do negócio" autocomplete="organization" maxlength={150} value={values.negocio} required />
+      <TextField id="categoria" label="Categoria" options={categories} value={values.categoria} required />
     </div>
     <div class="card__row">
-      <TextField id="email" label="E-mail comercial" type="email" autocomplete="email" value={user.email} optional />
+      {!business && <TextField id="email" label="E-mail comercial" type="email" autocomplete="email" value={user.email} optional />}
       <TextField
         id="telefone"
         label="WhatsApp"
@@ -57,11 +109,11 @@ const saved = Astro.url.searchParams.has('salvo');
         autocomplete="tel"
         pattern="[0-9\(\)+ \-]{10,20}"
         title="Só números, com DDD. Ex.: (81) 99999-9999"
-        value={whatsapp && formatPhone(whatsapp)}
+        value={values.telefone}
         required
       />
     </div>
-    <TextField id="descricao" label="Descrição pública" maxlength={120} value={profile.headline} optional />
+    <TextField id="descricao" label="Descrição pública" maxlength={120} value={values.descricao} optional />
 
     <div class="card__actions">
       <ActionButton label="Cancelar" variant="secondary" href="/painel/configuracoes" full={false} />

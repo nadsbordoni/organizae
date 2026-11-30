@@ -10,13 +10,13 @@ import PanelTable from '@/components/painel/PanelTable.astro';
 import SectionHeader from '@/components/painel/SectionHeader.astro';
 import StatCard from '@/components/painel/StatCard.astro';
 import StatusBadge from '@/components/painel/StatusBadge.astro';
-import { getSite } from '@/config';
 import { nowInBusinessTime } from '@/lib/agenda';
 import { catalogServices, serviceState } from '@/lib/catalog';
 import { demoOptions, forTenant } from '@/lib/dados-exemplo';
 import { formatPhone, tenantNotConfigured } from '@/lib/painel';
 import { matchesProfessional, roleLabel, teamAgenda, timeOffLabel } from '@/lib/team';
 import type { AgendaState } from '@/lib/team';
+import { panelSite } from '@/lib/business';
 
 /**
  * Equipe (quadro 04), dentro das Configurações. A coluna Agenda diz se a pessoa recebe agendamentos
@@ -26,7 +26,7 @@ import type { AgendaState } from '@/lib/team';
 export const prerender = false;
 
 const user = Astro.locals.user;
-const site = getSite(user.tenantSlug);
+const site = await panelSite(Astro.locals);
 if (!site) return tenantNotConfigured(user.tenantSlug);
 
 const hoje = nowInBusinessTime(site.agenda?.timezone ?? 'America/Sao_Paulo').date;

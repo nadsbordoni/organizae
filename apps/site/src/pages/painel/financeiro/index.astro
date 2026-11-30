@@ -9,7 +9,6 @@ import PanelHeading from '@/components/painel/PanelHeading.astro';
 import PanelSection from '@/components/painel/PanelSection.astro';
 import PanelTable from '@/components/painel/PanelTable.astro';
 import StatCard from '@/components/painel/StatCard.astro';
-import { getSite } from '@/config';
 import { nowInBusinessTime } from '@/lib/agenda';
 import { csvHref } from '@/lib/csv';
 import { DEMO_OPENING_BALANCE } from '@/lib/demo-finance';
@@ -29,12 +28,13 @@ import {
 } from '@/lib/finance';
 import { loadFinance } from '@/lib/finance-page';
 import { numericDate, shortDayLabel, tenantNotConfigured } from '@/lib/painel';
+import { panelSite } from '@/lib/business';
 
 /** Financeiro, aba Visão geral (quadro 07). Números de DEMONSTRAÇÃO, os mesmos da Visão geral do painel. */
 export const prerender = false;
 
 const user = Astro.locals.user;
-const site = getSite(user.tenantSlug);
+const site = await panelSite(Astro.locals);
 if (!site) return tenantNotConfigured(user.tenantSlug);
 
 const hoje = nowInBusinessTime(site.agenda?.timezone ?? 'America/Sao_Paulo').date;

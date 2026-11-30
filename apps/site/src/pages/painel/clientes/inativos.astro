@@ -7,11 +7,11 @@ import PanelHeading from '@/components/painel/PanelHeading.astro';
 import PanelSection from '@/components/painel/PanelSection.astro';
 import PanelTable from '@/components/painel/PanelTable.astro';
 import StatCard from '@/components/painel/StatCard.astro';
-import { getSite } from '@/config';
 import { addDays, formatPrice, nowInBusinessTime } from '@/lib/agenda';
 import { AWAY_AFTER_DAYS, summarize } from '@/lib/clients';
 import { clientData } from '@/lib/clients-api';
 import { compactPrice, longDateLabel, numericDate, tenantNotConfigured } from '@/lib/painel';
+import { panelSite } from '@/lib/business';
 
 /**
  * Recuperar clientes (quadro 06): quem está sem atendimento há mais de N dias. Corte e canal vivem na
@@ -27,7 +27,7 @@ const CHANNELS = [
 ];
 
 const user = Astro.locals.user;
-const site = getSite(user.tenantSlug);
+const site = await panelSite(Astro.locals);
 if (!site) return tenantNotConfigured(user.tenantSlug);
 
 const { dados, agenda, histories } = await clientData(Astro.locals.token, user.tenantSlug, site.agenda);

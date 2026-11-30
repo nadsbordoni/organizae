@@ -6,7 +6,6 @@ import PanelHeading from '@/components/painel/PanelHeading.astro';
 import PanelSection from '@/components/painel/PanelSection.astro';
 import RankBars from '@/components/painel/RankBars.astro';
 import StatCard from '@/components/painel/StatCard.astro';
-import { getSite } from '@/config';
 import { nowInBusinessTime } from '@/lib/agenda';
 import { csvHref } from '@/lib/csv';
 import { DEMO_SERVICE_COSTS, DEMO_TAX_RATE } from '@/lib/demo-finance';
@@ -23,6 +22,7 @@ import {
 } from '@/lib/finance';
 import { loadFinance } from '@/lib/finance-page';
 import { numericDate, tenantNotConfigured } from '@/lib/painel';
+import { panelSite } from '@/lib/business';
 
 /**
  * Financeiro, aba Rentabilidade (quadro 07). A margem por serviço usa o custo de material de cada um,
@@ -31,7 +31,7 @@ import { numericDate, tenantNotConfigured } from '@/lib/painel';
 export const prerender = false;
 
 const user = Astro.locals.user;
-const site = getSite(user.tenantSlug);
+const site = await panelSite(Astro.locals);
 if (!site) return tenantNotConfigured(user.tenantSlug);
 
 const hoje = nowInBusinessTime(site.agenda?.timezone ?? 'America/Sao_Paulo').date;

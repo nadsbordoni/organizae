@@ -10,7 +10,6 @@ import PanelHeading from '@/components/painel/PanelHeading.astro';
 import PanelTable from '@/components/painel/PanelTable.astro';
 import StatCard from '@/components/painel/StatCard.astro';
 import StatusBadge from '@/components/painel/StatusBadge.astro';
-import { getSite } from '@/config';
 import { formatPrice, nowInBusinessTime } from '@/lib/agenda';
 import { AWAY_AFTER_DAYS, CLIENT_STATUS, clientsSheet, matchesSearch, statusDetail, summarize } from '@/lib/clients';
 import { csvHref } from '@/lib/csv';
@@ -18,6 +17,7 @@ import type { ClientStatus } from '@/lib/clients';
 import { clientData } from '@/lib/clients-api';
 import { whatsappUrl } from '@/lib/links';
 import { compactPrice, formatPhone, tenantNotConfigured } from '@/lib/painel';
+import { panelSite } from '@/lib/business';
 
 /**
  * Clientes (quadro 06). Busca e situação vivem na URL (`?q=` e `?situacao=`), como o filtro das
@@ -26,7 +26,7 @@ import { compactPrice, formatPhone, tenantNotConfigured } from '@/lib/painel';
 export const prerender = false;
 
 const user = Astro.locals.user;
-const site = getSite(user.tenantSlug);
+const site = await panelSite(Astro.locals);
 if (!site) return tenantNotConfigured(user.tenantSlug);
 
 const { dados, agenda, histories } = await clientData(Astro.locals.token, user.tenantSlug, site.agenda);

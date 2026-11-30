@@ -9,11 +9,11 @@ import PanelHeading from '@/components/painel/PanelHeading.astro';
 import PanelSection from '@/components/painel/PanelSection.astro';
 import PanelTable from '@/components/painel/PanelTable.astro';
 import StatCard from '@/components/painel/StatCard.astro';
-import { getSite } from '@/config';
 import { addDays, nowInBusinessTime, toMinutes } from '@/lib/agenda';
 import { occupiesSlot } from '@/lib/dashboard-status';
 import { avisosDemonstracao, forTenant } from '@/lib/dados-exemplo';
 import { numericDate, serviceNames, tenantNotConfigured } from '@/lib/painel';
+import { panelSite } from '@/lib/business';
 
 /**
  * Notificações (quadro 05 do protótipo), com as notificações à esquerda para serem o centro da tela.
@@ -22,7 +22,7 @@ import { numericDate, serviceNames, tenantNotConfigured } from '@/lib/painel';
 export const prerender = false;
 
 const user = Astro.locals.user;
-const site = getSite(user.tenantSlug);
+const site = await panelSite(Astro.locals);
 if (!site) return tenantNotConfigured(user.tenantSlug);
 
 const agenda = site.agenda;

@@ -3,17 +3,17 @@ import PanelLayout from '@/layouts/PanelLayout.astro';
 import FormAlert from '@/components/FormAlert.astro';
 import ClientForm from '@/components/painel/ClientForm.astro';
 import PanelHeading from '@/components/painel/PanelHeading.astro';
-import { getSite } from '@/config';
 import { apiEnabled } from '@/lib/api';
 import { clientError, draftClient, readClientForm, saveClient } from '@/lib/clients-api';
 import { tenantNotConfigured } from '@/lib/painel';
 import type { ClientRow } from '@/types/painel';
+import { panelSite } from '@/lib/business';
 
 /** Novo cliente (quadro 06). Com a API: `POST /clients`. */
 export const prerender = false;
 
 const user = Astro.locals.user;
-const site = getSite(user.tenantSlug);
+const site = await panelSite(Astro.locals);
 if (!site) return tenantNotConfigured(user.tenantSlug);
 
 const token = apiEnabled() ? Astro.locals.token : undefined;

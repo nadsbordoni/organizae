@@ -7,13 +7,13 @@ import PanelSection from '@/components/painel/PanelSection.astro';
 import PanelTable from '@/components/painel/PanelTable.astro';
 import ReportTabs from '@/components/painel/ReportTabs.astro';
 import StatCard from '@/components/painel/StatCard.astro';
-import { getSite } from '@/config';
 import { formatDuration, nowInBusinessTime, parsePrice } from '@/lib/agenda';
 import { catalogServices, serviceState } from '@/lib/catalog';
 import { money } from '@/lib/finance';
 import { financialAlerts, highValue, quietestDay, recoveryAudience } from '@/lib/insights';
 import { loadIntelligence } from '@/lib/intelligence-page';
 import { compactPrice, longDateLabel, numericDate, tenantNotConfigured, weekdayName } from '@/lib/painel';
+import { panelSite } from '@/lib/business';
 
 /**
  * Insights (quadro 17): alertas do financeiro (as regras de `GET /financial/insights`), o dia mais
@@ -22,7 +22,7 @@ import { compactPrice, longDateLabel, numericDate, tenantNotConfigured, weekdayN
 export const prerender = false;
 
 const user = Astro.locals.user;
-const site = getSite(user.tenantSlug);
+const site = await panelSite(Astro.locals);
 if (!site) return tenantNotConfigured(user.tenantSlug);
 
 const hoje = nowInBusinessTime(site.agenda?.timezone ?? 'America/Sao_Paulo').date;

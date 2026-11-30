@@ -8,10 +8,10 @@ import TextField from '@/components/TextField.astro';
 import PanelHeading from '@/components/painel/PanelHeading.astro';
 import PanelSection from '@/components/painel/PanelSection.astro';
 import ReportTabs from '@/components/painel/ReportTabs.astro';
-import { getSite } from '@/config';
 import { addDays, formatPrice, isIsoDate, nowInBusinessTime, parsePrice } from '@/lib/agenda';
 import { catalogServices, serviceState } from '@/lib/catalog';
 import { compactPrice, firstName, longDateLabel, numericDate, shortWeekday, tenantNotConfigured, weekdayName } from '@/lib/painel';
+import { panelSite } from '@/lib/business';
 
 /**
  * Marketing, promoção (quadro 17): briefing, legenda sugerida, prévia da publicação e a aprovação da
@@ -21,7 +21,7 @@ import { compactPrice, firstName, longDateLabel, numericDate, shortWeekday, tena
 export const prerender = false;
 
 const user = Astro.locals.user;
-const site = getSite(user.tenantSlug);
+const site = await panelSite(Astro.locals);
 if (!site) return tenantNotConfigured(user.tenantSlug);
 
 const hoje = nowInBusinessTime(site.agenda?.timezone ?? 'America/Sao_Paulo').date;
