@@ -80,6 +80,8 @@ export async function panelSite(locals: App.Locals): Promise<SiteConfig | undefi
   const { agenda } = await businessAgenda(locals.token, site.agenda && { ...site.agenda, request });
   return {
     ...site,
+    // Os links para a página pública (agendar, campanha) apontam para a do negócio, depois de publicada.
+    ...(business.slug ? { slug: business.slug } : {}),
     profile: { ...profile, name: business.name, ...(business.description ? { headline: business.description } : {}) },
     agenda: { ...site.agenda, ...agenda, request },
   };
