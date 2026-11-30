@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time, timedelta
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
@@ -19,10 +19,17 @@ from app.modules.clients.models import Client
 from app.modules.clients.repository import ClientRepository, ClientStats
 from app.modules.clients.schemas import (
     ClientCreate,
+    ClientStatus,
     ClientSummaryResponse,
     ClientUpdate,
+    ClientWithSummaryResponse,
 )
 from app.modules.financial_entries.models import FinancialEntry
+
+# More days than this without a visit makes a client inactive.
+INACTIVE_AFTER_DAYS = 60
+# Someone who never came is not inactive yet while the registration is this recent.
+NEW_FOR_DAYS = 30
 
 
 def as_utc(value: datetime | None) -> datetime | None:
@@ -101,6 +108,63 @@ class ClientService:
         stats = self.repository.get_stats(client, now=now)
         return self._summary(client, stats, tz=tz, now=now)
 
+    def list_summaries(
+        self,
+        *,
+        business_id: UUID,
+        tz: ZoneInfo,
+        offset: int = 0,
+        limit: int = 100,
+        now: datetime | None = None,
+    ) -> list[ClientWithSummaryResponse]:
+        self._validate_pagination(offset, limit)
+        now = now or datetime.now(UTC)
+        rows = self.repository.list_with_stats(
+            business_id=business_id, now=now, offset=offset, limit=limit
+        )
+        return [
+            ClientWithSummaryResponse(
+                client=client, summary=self._summary(client, stats, tz=tz, now=now)
+            )
+            for client, stats in rows
+        ]
+
+    def list_inactive(
+        self,
+        *,
+        business_id: UUID,
+        tz: ZoneInfo,
+        days: int = INACTIVE_AFTER_DAYS,
+        offset: int = 0,
+        limit: int = 100,
+        now: datetime | None = None,
+    ) -> list[ClientWithSummaryResponse]:
+        self._validate_pagination(offset, limit)
+        now = now or datetime.now(UTC)
+        today = now.astimezone(tz).date()
+
+        def start_of_day(days_ago: int) -> datetime:
+            day = today - timedelta(days=days_ago)
+            return datetime.combine(day, time.min, tz).astimezone(UTC)
+
+        rows = self.repository.list_inactive(
+            business_id=business_id,
+            now=now,
+            last_visit_before=start_of_day(days),
+            created_before=start_of_day(NEW_FOR_DAYS),
+            offset=offset,
+            limit=limit,
+        )
+        return [
+            ClientWithSummaryResponse(
+                client=client,
+                summary=self._summary(
+                    client, stats, tz=tz, now=now, inactive_after=days
+                ),
+            )
+            for client, stats in rows
+        ]
+
     def list_purchases(
         self,
         client_id: UUID,
@@ -115,20 +179,40 @@ class ClientService:
 
     @staticmethod
     def _summary(
-        client: Client, stats: ClientStats, *, tz: ZoneInfo, now: datetime
+        client: Client,
+        stats: ClientStats,
+        *,
+        tz: ZoneInfo,
+        now: datetime,
+        inactive_after: int = INACTIVE_AFTER_DAYS,
     ) -> ClientSummaryResponse:
+        today = now.astimezone(tz).date()
         last_visit_at = as_utc(stats.last_visit_at)
+        # Calendar days of the business, not blocks of 24 hours.
+        days_away = (
+            (today - last_visit_at.astimezone(tz).date()).days
+            if last_visit_at is not None
+            else None
+        )
+        registered_days = (
+            today - as_utc(client.created_at).astimezone(tz).date()
+        ).days
+        # Computed on every read, so nobody depends on a job to become inactive.
+        if days_away is not None and days_away > inactive_after:
+            status = ClientStatus.INACTIVE
+        elif registered_days <= NEW_FOR_DAYS:
+            status = ClientStatus.NEW
+        elif days_away is None:
+            status = ClientStatus.INACTIVE
+        else:
+            status = ClientStatus.ACTIVE
         return ClientSummaryResponse(
             client_id=client.id,
+            status=status,
             visits=stats.visits,
             first_visit_at=as_utc(stats.first_visit_at),
             last_visit_at=last_visit_at,
-            # Calendar days of the business, not blocks of 24 hours.
-            days_since_last_visit=(
-                (now.astimezone(tz).date() - last_visit_at.astimezone(tz).date()).days
-                if last_visit_at is not None
-                else None
-            ),
+            days_since_last_visit=days_away,
             total_spent=stats.total_spent,
         )
 

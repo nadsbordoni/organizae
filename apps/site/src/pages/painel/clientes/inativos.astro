@@ -8,7 +8,7 @@ import PanelSection from '@/components/painel/PanelSection.astro';
 import PanelTable from '@/components/painel/PanelTable.astro';
 import StatCard from '@/components/painel/StatCard.astro';
 import { addDays, formatPrice, nowInBusinessTime } from '@/lib/agenda';
-import { AWAY_AFTER_DAYS, summarize } from '@/lib/clients';
+import { AWAY_AFTER_DAYS } from '@/lib/clients';
 import { clientData } from '@/lib/clients-api';
 import { compactPrice, longDateLabel, numericDate, tenantNotConfigured } from '@/lib/painel';
 import { panelSite } from '@/lib/business';
@@ -30,19 +30,14 @@ const user = Astro.locals.user;
 const site = await panelSite(Astro.locals);
 if (!site) return tenantNotConfigured(user.tenantSlug);
 
-const { dados, agenda, histories } = await clientData(Astro.locals.token, user.tenantSlug, site.agenda);
+const { agenda, inactive } = await clientData(Astro.locals.token, user.tenantSlug, site.agenda);
 const hoje = nowInBusinessTime(agenda?.timezone ?? 'America/Sao_Paulo').date;
-const clients = await dados.clients();
-const history = await histories(clients);
-const all = clients.map((c) => summarize(c, history.get(c.id) ?? [], hoje, agenda));
 
 const days = DAYS.find((d) => String(d) === Astro.url.searchParams.get('dias')) ?? AWAY_AFTER_DAYS;
 const channel = CHANNELS.find((c) => c.value === Astro.url.searchParams.get('canal')) ?? CHANNELS[0]!;
 
-// Cadastro recente fica de fora: ainda não teve tempo de voltar.
-const away = all
-  .filter((s) => s.status !== 'new' && (s.daysAway === undefined || s.daysAway > days))
-  .sort((a, b) => (a.daysAway ?? Infinity) - (b.daysAway ?? Infinity));
+// Quem nunca veio só entra depois que o cadastro deixa de ser recente.
+const away = await inactive(days);
 const eligible = away.filter((s) => s.client.whatsapp_opt_in);
 const shown = channel.value === 'whatsapp' ? eligible : away;
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;

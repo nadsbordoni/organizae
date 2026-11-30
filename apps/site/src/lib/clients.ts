@@ -35,20 +35,24 @@ export interface ClientSummary {
   daysAway?: number;
 }
 
-/** Números da ficha que a API soma no histórico inteiro (`GET /clients/{id}/summary`). */
-export type ClientTotals = Pick<ClientSummary, 'visits' | 'spentCents' | 'firstVisit' | 'lastVisit' | 'daysAway'>;
+/** Situação e números que a API calcula no histórico inteiro (`GET /clients/{id}/summary`). */
+export type ClientTotals = Omit<ClientSummary, 'client'>;
 
 export const daysBetween = (from: IsoDate, to: IsoDate) => dayNumber(to) - dayNumber(from);
 
 function statusFor(client: ClientRow, daysAway: number | undefined, today: IsoDate): ClientStatus {
+  // Como na API: quem já veio e sumiu conta como ausente, mesmo com cadastro recente.
+  if (daysAway !== undefined && daysAway > AWAY_AFTER_DAYS) return 'away';
   if (daysBetween(client.created_at.slice(0, 10), today) <= NEW_FOR_DAYS) return 'new';
-  return daysAway === undefined || daysAway > AWAY_AFTER_DAYS ? 'away' : 'regular';
+  return daysAway === undefined ? 'away' : 'regular';
 }
 
-/** Troca as contas do histórico carregado pelas da API. Sem API, fica como está. */
-export function withTotals(summary: ClientSummary, totals: ClientTotals | undefined, today: IsoDate): ClientSummary {
-  return totals ? { ...summary, ...totals, status: statusFor(summary.client, totals.daysAway, today) } : summary;
-}
+/**
+ * Sem visita há mais de `days` dias, ou nunca veio e o cadastro já não é recente. A mesma regra de
+ * `GET /clients/inactive`.
+ */
+export const isAway = (summary: ClientSummary, days: number) =>
+  summary.daysAway === undefined ? summary.status === 'away' : summary.daysAway > days;
 
 export function summarize(
   client: ClientRow,
