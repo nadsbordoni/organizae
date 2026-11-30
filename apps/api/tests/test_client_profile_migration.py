@@ -31,7 +31,11 @@ def test_profile_migration_sits_on_top_of_the_history() -> None:
     )
     scripts = ScriptDirectory.from_config(config)
     assert scripts.get_revision(REVISION).down_revision == "f3a9d6e51b70"
-    assert scripts.get_heads() == [REVISION]
+    # One head only, with this migration in its history: later migrations go on top of it.
+    assert len(scripts.get_heads()) == 1
+    assert REVISION in {
+        item.revision for item in scripts.iterate_revisions("head", "f3a9d6e51b70")
+    }
 
 
 def test_profile_migration_only_adds_nullable_or_defaulted_columns() -> None:
