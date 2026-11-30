@@ -25,8 +25,9 @@ from app.modules.clients.schemas import (
     ClientResponse,
     ClientSummaryResponse,
     ClientUpdate,
+    InactiveClientResponse,
 )
-from app.modules.clients.service import ClientService
+from app.modules.clients.service import INACTIVE_AFTER_DAYS, ClientService
 from app.modules.financial_entries.models import FinancialEntry
 
 router = APIRouter(prefix="/clients", tags=["Clients"])
@@ -75,6 +76,26 @@ def list_clients(
 ) -> list[Client]:
     return service.list(
         business_id=business_id, search=search, offset=offset, limit=limit
+    )
+
+
+# Before "/{client_id}", which would read "inactive" as an id.
+@router.get("/inactive", response_model=list[InactiveClientResponse])
+def list_inactive_clients(
+    business_id: CurrentBusinessId,
+    service: ClientServiceDep,
+    days: Annotated[
+        int, Query(ge=1, le=3650, description="Inactive after more than these days")
+    ] = INACTIVE_AFTER_DAYS,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 100,
+) -> list[InactiveClientResponse]:
+    return service.list_inactive(
+        business_id=business_id,
+        tz=ZoneInfo(settings.BUSINESS_TIMEZONE),
+        days=days,
+        offset=offset,
+        limit=limit,
     )
 
 

@@ -41,8 +41,10 @@ export type ClientTotals = Pick<ClientSummary, 'visits' | 'spentCents' | 'firstV
 export const daysBetween = (from: IsoDate, to: IsoDate) => dayNumber(to) - dayNumber(from);
 
 function statusFor(client: ClientRow, daysAway: number | undefined, today: IsoDate): ClientStatus {
+  // Como na API: quem já veio e sumiu conta como ausente, mesmo com cadastro recente.
+  if (daysAway !== undefined && daysAway > AWAY_AFTER_DAYS) return 'away';
   if (daysBetween(client.created_at.slice(0, 10), today) <= NEW_FOR_DAYS) return 'new';
-  return daysAway === undefined || daysAway > AWAY_AFTER_DAYS ? 'away' : 'regular';
+  return daysAway === undefined ? 'away' : 'regular';
 }
 
 /** Troca as contas do histórico carregado pelas da API. Sem API, fica como está. */

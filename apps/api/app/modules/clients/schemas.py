@@ -1,6 +1,7 @@
 import re
 from datetime import date, datetime
 from decimal import Decimal
+from enum import Enum
 from typing import Annotated
 
 from pydantic import (
@@ -93,10 +94,17 @@ class ClientResponse(BaseModel):
     created_at: datetime
 
 
+class ClientStatus(str, Enum):
+    ACTIVE = "ACTIVE"
+    NEW = "NEW"
+    INACTIVE = "INACTIVE"
+
+
 class ClientSummaryResponse(BaseModel):
     """Relationship of one client with the business, from completed visits."""
 
     client_id: UUID4
+    status: ClientStatus
     visits: int
     first_visit_at: datetime | None
     last_visit_at: datetime | None
@@ -114,3 +122,10 @@ class ClientPurchaseResponse(BaseModel):
     description: str
     amount: Decimal
     paid_at: datetime
+
+
+class InactiveClientResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    client: ClientResponse
+    summary: ClientSummaryResponse

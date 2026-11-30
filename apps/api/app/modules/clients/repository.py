@@ -106,6 +106,49 @@ class ClientRepository:
         ).one_or_none()
         return ClientStats(*row) if row is not None else ClientStats()
 
+    def list_inactive(
+        self,
+        *,
+        business_id: UUID,
+        now: datetime,
+        last_visit_before: datetime,
+        created_before: datetime,
+        offset: int = 0,
+        limit: int = 100,
+    ) -> list[tuple[Client, ClientStats]]:
+        """Who last came before the limit, or never came and is not a new client."""
+        stats = self._stats(business_id, now=now)
+        statement = (
+            select(
+                Client,
+                stats.c.visits,
+                stats.c.first_visit_at,
+                stats.c.last_visit_at,
+                stats.c.total_spent,
+            )
+            .outerjoin(stats, stats.c.phone == Client.phone)
+            .where(
+                Client.business_id == business_id,
+                or_(
+                    stats.c.last_visit_at < last_visit_before,
+                    and_(
+                        stats.c.last_visit_at.is_(None),
+                        Client.created_at < created_before,
+                    ),
+                ),
+            )
+            .order_by(
+                stats.c.last_visit_at.desc().nulls_last(), Client.name, Client.id
+            )
+            .offset(offset)
+            .limit(limit)
+        )
+        return [
+            # No row in stats: the client never had a booking.
+            (client, ClientStats(*values) if values[0] is not None else ClientStats())
+            for client, *values in self.session.execute(statement)
+        ]
+
     def list_purchases(
         self, client: Client, *, offset: int = 0, limit: int = 100
     ) -> list[FinancialEntry]:

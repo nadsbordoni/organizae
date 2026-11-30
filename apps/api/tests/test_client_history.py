@@ -165,6 +165,7 @@ def test_client_without_history(client: TestClient) -> None:
     assert Decimal(body.pop("total_spent")) == 0
     assert body == {
         "client_id": str(client_a),
+        "status": "NEW",
         "visits": 0,
         "first_visit_at": None,
         "last_visit_at": None,
