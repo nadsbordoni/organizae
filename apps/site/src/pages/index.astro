@@ -1,9 +1,9 @@
 ---
-import LinkPage from '@/components/LinkPage.astro';
-import { defaultSite } from '@/config';
+/**
+ * A raiz leva ao painel; a página pública de cada negócio fica em `/{slug}`. Sem sessão, o
+ * middleware manda para o login; com sessão, entra direto no painel.
+ */
+export const prerender = false;
 
-// Canonical em `/{slug}` para o buscador não tratar as duas URLs como conteúdo duplicado.
-const canonical = new URL(`/${defaultSite.slug}`, Astro.site ?? Astro.url).href;
+return Astro.redirect('/painel', 302);
 ---
-
-<LinkPage site={defaultSite} canonical={canonical} />
