@@ -2,12 +2,52 @@
 import SetupLayout from '@/layouts/SetupLayout.astro';
 import BusinessMark from '@/components/BusinessMark.astro';
 import Icon from '@/components/Icon.astro';
+import { ApiError, api } from '@/lib/api';
+import { categoryOptions, currentBusiness, splitAddress } from '@/lib/business';
+import { loadCatalog } from '@/lib/catalog-api';
+import { failureMessage } from '@/lib/form-post';
 import { SETUP_STEPS } from '@/lib/setup';
 
 /**
- * Configuração, passo 6: resumo do que foi preenchido nos passos anteriores, lido da sessão do
- * navegador. Com a API, o resumo vem do negócio e "Publicar" o coloca no ar.
+ * Configuração, passo 6: resumo do que foi preenchido. Sem a API, lido da sessão do navegador; com
+ * ela, do negócio, e "Publicar" chama `POST /businesses/{id}/publish`, que põe a página no ar.
  */
+export const prerender = false;
+
+const business = await currentBusiness(Astro.locals);
+const token = Astro.locals.token;
+let error: string | undefined;
+
+// O que falta para publicar, na língua da tela e apontando o passo onde se resolve.
+const MISSING: Record<string, string> = {
+  description: 'a descrição curta, no passo Identidade',
+  services: 'pelo menos um serviço ativo, no passo Serviços',
+};
+
+if (business && token && Astro.request.method === 'POST') {
+  try {
+    await api(`/businesses/${business.id}/publish`, { method: 'POST', token });
+    return Astro.redirect('/painel', 303);
+  } catch (failure) {
+    const missing = failure instanceof ApiError && failure.status === 422 ? failure.message.split('Missing: ')[1] : undefined;
+    error = missing
+      ? `Para publicar, falta ${missing.split(', ').map((field) => MISSING[field] ?? field).join(' e ')}.`
+      : failureMessage(failure);
+  }
+}
+
+const live = business && token ? await (async () => {
+  const [categories, catalog] = await Promise.all([categoryOptions(), loadCatalog(token)]);
+  const { street, district } = splitAddress(business.address);
+  const services = catalog.flatMap((category) => category.services.filter((service) => !service.hidden));
+  return {
+    category: categories.find((c) => c.value === String(business.category_id))?.label ?? '',
+    address: [street, [district, business.city].filter(Boolean).join(', ')].filter(Boolean).join(' · '),
+    services: services.length,
+    categories: catalog.filter((category) => category.services.some((service) => !service.hidden)).length,
+  };
+})() : undefined;
+const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
 // Um item por passo anterior, na mesma ordem: "Editar" leva de volta ao passo.
 const TEXTOS = [
   'Identidade e informações públicas',
@@ -16,26 +56,34 @@ const TEXTOS = [
   'Serviços cadastrados',
   'Regras de agendamento',
 ];
-const ITENS = TEXTOS.map((text, i) => ({ text, step: SETUP_STEPS[i]! }));
+const ITENS = TEXTOS.map((text, i) => ({
+  text:
+    live && i === 3 && live.services
+      ? `${plural(live.services, 'serviço', 'serviços')} em ${plural(live.categories, 'categoria', 'categorias')}`
+      : text,
+  step: SETUP_STEPS[i]!,
+}));
 ---
 
 <SetupLayout
   step={6}
   title="Tudo pronto para publicar"
   intro="Revise as principais informações antes de colocar sua página no ar."
-  nextLabel="Publicar e acessar painel"
+  nextLabel={business?.is_published ? 'Acessar painel' : 'Publicar e acessar painel'}
   nextIcon="sparkles"
+  saves={Boolean(business)}
+  error={error}
 >
-  <div class="summary">
+  <div class="summary" data-live={live ? '' : undefined}>
     <span data-summary-mark>
-      <BusinessMark profile={{ name: 'Seu negócio' }} size={80} />
+      <BusinessMark profile={{ name: business?.name ?? 'Seu negócio' }} size={80} />
     </span>
     <span class="summary__text">
-      <strong data-summary="negocio">Seu negócio</strong>
-      <span data-summary="categoria">Beleza e bem-estar</span>
-      <span data-summary-address>Endereço não informado</span>
+      <strong data-summary="negocio">{business?.name ?? 'Seu negócio'}</strong>
+      <span data-summary="categoria">{live?.category ?? 'Beleza e bem-estar'}</span>
+      <span data-summary-address>{live?.address || 'Endereço não informado'}</span>
     </span>
-    <span class="summary__status">Pronto para publicar</span>
+    <span class="summary__status">{business?.is_published ? 'Página publicada' : 'Pronto para publicar'}</span>
   </div>
 
   <ul class="checks">
@@ -61,7 +109,8 @@ const ITENS = TEXTOS.map((text, i) => ({ text, step: SETUP_STEPS[i]! }));
   import { readAccount } from '@/lib/prototype-form';
   import { initials } from '@/lib/painel';
 
-  const data = readAccount();
+  // Com a API, o resumo já vem do servidor; a sessão do navegador só vale na demonstração.
+  const data = document.querySelector('[data-live]') ? {} : readAccount();
   const text = (key: string) => (typeof data[key] === 'string' ? (data[key] as string).trim() : '');
 
   for (const el of document.querySelectorAll<HTMLElement>('[data-summary]')) {

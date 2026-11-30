@@ -86,10 +86,17 @@ def test_create_business(api_client: tuple[TestClient, Mock]) -> None:
         "description": None,
         "external_link": None,
         "address": None,
+        "city": None,
         "instagram": None,
+        "tax_id": None,
         "slug": None,
         "is_published": False,
         "published_at": None,
+        "logo_updated_at": None,
+        "booking_buffer_minutes": 0,
+        "min_notice_hours": 0,
+        "booking_horizon_days": 120,
+        "cancel_notice_hours": 12,
     }
     service.create_for_user.assert_called_once_with(
         BusinessCreate(**payload), user_id=current_user_id

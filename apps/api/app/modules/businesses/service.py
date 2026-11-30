@@ -10,6 +10,7 @@ from uuid import UUID
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.modules.appointments.rules import rules_of
 from app.modules.auth.exceptions import InvalidAccessTokenError
 from app.modules.business_categories.models import BusinessCategory
 from app.modules.businesses.exceptions import (
@@ -19,14 +20,17 @@ from app.modules.businesses.exceptions import (
     BusinessNotPublishableError,
     InvalidBusinessPaginationError,
 )
+from app.modules.businesses.logo import prepare_logo
 from app.modules.businesses.models import Business
 from app.modules.businesses.repository import BusinessRepository
 from app.modules.businesses.schemas import (
     BusinessCreate,
     BusinessUpdate,
+    PublicPageHourResponse,
     PublicPageResponse,
     PublicPageServiceResponse,
 )
+from app.modules.subscriptions.service import SubscriptionService
 from app.modules.users.repository import UserRepository
 
 # The column holds 80 characters; this leaves room for the "-<n>" suffix used
@@ -44,10 +48,13 @@ def slugify(name: str) -> str:
 
 
 class BusinessService:
-    def __init__(self, session: Session) -> None:
+    def __init__(
+        self, session: Session, subscriptions: SubscriptionService | None = None
+    ) -> None:
         self.session = session
         self.repository = BusinessRepository(session)
         self.user_repository = UserRepository(session)
+        self.subscriptions = subscriptions or SubscriptionService(session)
 
     def get_by_id(self, business_id: UUID) -> Business:
         business = self.repository.get_by_id(business_id)
@@ -68,6 +75,7 @@ class BusinessService:
         with self._transaction():
             self._validate_category(business_data.category_id)
             business = self.repository.create(business_data)
+            self.subscriptions.start_trial(business.id, now=datetime.now(UTC))
             self.session.commit()
             self.session.refresh(business)
         return business
@@ -89,6 +97,7 @@ class BusinessService:
             self._validate_category(business_data.category_id)
             business = self.repository.create(business_data)
             self.user_repository.update(user, business_id=business.id)
+            self.subscriptions.start_trial(business.id, now=datetime.now(UTC))
             self.session.commit()
             self.session.refresh(business)
         return business
@@ -108,6 +117,8 @@ class BusinessService:
 
     def delete(self, business_id: UUID) -> None:
         with self._transaction():
+            # The subscription points at the business, so it has to go first.
+            self.subscriptions.repository.delete_by_business_id(business_id)
             if not self.repository.delete(business_id):
                 raise BusinessNotFoundError("Business not found")
             self.session.commit()
@@ -134,6 +145,29 @@ class BusinessService:
             self.session.refresh(business)
         return business
 
+    def set_logo(self, business_id: UUID, data: bytes) -> Business:
+        logo = prepare_logo(data)
+        with self._transaction():
+            business = self.get_by_id(business_id)
+            business = self.repository.set_logo(
+                business, logo, updated_at=datetime.now(UTC)
+            )
+            self.session.commit()
+            self.session.refresh(business)
+        return business
+
+    def remove_logo(self, business_id: UUID) -> None:
+        with self._transaction():
+            business = self.get_by_id(business_id)
+            self.repository.set_logo(business, None, updated_at=None)
+            self.session.commit()
+
+    def get_logo(self, business_id: UUID) -> bytes:
+        business = self.repository.get_by_id(business_id)
+        if business is None or business.logo is None:
+            raise BusinessNotFoundError("Logo not found")
+        return business.logo
+
     def get_public_page(self, slug: str) -> PublicPageResponse:
         business = self.repository.get_published_by_slug(slug)
         if business is None:
@@ -141,6 +175,7 @@ class BusinessService:
             raise BusinessNotFoundError("Business page not found")
 
         services = self.repository.list_active_services(business.id)
+        rules = rules_of(business)
         return PublicPageResponse(
             id=business.id,
             slug=business.slug,
@@ -150,11 +185,20 @@ class BusinessService:
             whatsapp=business.whatsapp,
             instagram=business.instagram,
             address=business.address,
+            city=business.city,
             service_mode=business.service_mode,
             services=[
                 PublicPageServiceResponse.model_validate(service)
                 for service in services
             ],
+            hours=[
+                PublicPageHourResponse.model_validate(hour)
+                for hour in self.repository.list_business_hours(business.id)
+            ],
+            logo_updated_at=business.logo_updated_at,
+            min_notice_hours=rules.min_notice_hours,
+            booking_horizon_days=rules.horizon_days,
+            cancel_notice_hours=rules.cancel_notice_hours,
         )
 
     def _missing_fields_to_publish(self, business: Business) -> list[str]:

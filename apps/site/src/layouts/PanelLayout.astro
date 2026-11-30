@@ -11,10 +11,18 @@ import type { SiteConfig } from '@/types/site';
 /**
  * Casca do painel com o tema do negócio. Item do menu sem tela NÃO é link (seria 404 na mão da
  * dona do negócio): ganha `href` quando a tela existir.
- * PROTÓTIPO: busca e "Conversar" aparecem como no desenho, sem ação.
+ * PROTÓTIPO: a busca aparece como no desenho, sem ação.
  */
 
-export type PanelPage = 'home' | 'agenda' | 'clientes' | 'notificacoes';
+export type PanelPage =
+  | 'home'
+  | 'agenda'
+  | 'clientes'
+  | 'servicos'
+  | 'financeiro'
+  | 'relatorios'
+  | 'configuracoes'
+  | 'notificacoes';
 
 interface Props {
   site: SiteConfig;
@@ -29,10 +37,10 @@ const NAV: Array<{ page?: PanelPage; label: string; href?: string; icon: IconNam
   { page: 'home', label: 'Visão geral', href: '/painel', icon: 'home' },
   { page: 'agenda', label: 'Agenda', href: '/painel/agenda', icon: 'calendar' },
   { page: 'clientes', label: 'Clientes', href: '/painel/clientes', icon: 'users' },
-  { label: 'Serviços', icon: 'briefcase' },
-  { label: 'Financeiro', icon: 'wallet' },
-  { label: 'Relatórios', icon: 'chart' },
-  { label: 'Configurações', icon: 'settings' },
+  { page: 'servicos', label: 'Serviços', href: '/painel/servicos', icon: 'briefcase' },
+  { page: 'financeiro', label: 'Financeiro', href: '/painel/financeiro', icon: 'wallet' },
+  { page: 'relatorios', label: 'Relatórios', href: '/painel/relatorios', icon: 'chart' },
+  { page: 'configuracoes', label: 'Configurações', href: '/painel/configuracoes', icon: 'settings' },
 ];
 
 const { profile } = site;
@@ -98,8 +106,7 @@ const seo = { title: `${title} • ${profile.name}`, description: 'Painel do neg
           <img src="/marca/mascote-atendimento-rosto.webp" alt="" width="64" height="64" />
         </span>
         <strong>Precisa de ajuda?</strong>
-        {/* PROTÓTIPO: sem ação. Vai abrir a assistente quando ela tiver tela. */}
-        <button class="side__help-button" type="button">Conversar</button>
+        <a class="side__help-button" href="/painel/relatorios/assistente">Conversar</a>
       </div>
 
       <div class="side__user">
@@ -426,8 +433,11 @@ const seo = { title: `${title} • ${profile.name}`, description: 'Painel do neg
   }
 
   .side__help-button {
+    display: grid;
+    place-items: center;
     width: 100%;
     min-height: 48px;
+    text-decoration: none;
     border: 0;
     border-radius: 12px;
     background: var(--site-accent-yellow-soft);
@@ -707,6 +717,24 @@ const seo = { title: `${title} • ${profile.name}`, description: 'Painel do neg
   @media (max-height: 760px) and (min-width: 720px) {
     .side__help {
       display: none;
+    }
+  }
+
+  /* Impressão (o "Baixar PDF" dos relatórios): só o conteúdo, sem menu nem barra do topo. */
+  @media print {
+    .panel {
+      display: block;
+      background: none;
+    }
+
+    .side,
+    .top {
+      display: none;
+    }
+
+    .main {
+      max-width: none;
+      padding: 0;
     }
   }
 

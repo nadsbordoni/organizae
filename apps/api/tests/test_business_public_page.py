@@ -5,7 +5,7 @@ para divulgar meus serviços e facilitar o contato com clientes.
 """
 
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, datetime, time
 from decimal import Decimal
 from io import StringIO
 from pathlib import Path
@@ -33,6 +33,7 @@ with patch.dict(
     from app.main import app
     from app.modules.businesses.router import get_business_service
 
+from app.modules.appointments.models import BusinessHour
 from app.modules.auth.dependencies import get_current_user
 from app.modules.businesses.exceptions import (
     BusinessNotFoundError,
@@ -78,6 +79,7 @@ class InMemoryBusinessRepository:
     def __init__(self, businesses: list[Business]) -> None:
         self.businesses = {business.id: business for business in businesses}
         self.services: list[Service] = []
+        self.hours: list[BusinessHour] = []
 
     def get_by_id(self, business_id: UUID) -> Business | None:
         return self.businesses.get(business_id)
@@ -114,6 +116,9 @@ class InMemoryBusinessRepository:
 
     def has_active_services(self, business_id: UUID) -> bool:
         return bool(self.list_active_services(business_id))
+
+    def list_business_hours(self, business_id: UUID) -> list[BusinessHour]:
+        return [hour for hour in self.hours if hour.business_id == business_id]
 
     def publish(
         self, business: Business, *, slug: str, published_at: datetime
@@ -265,6 +270,39 @@ def test_public_page_hides_inactive_services(
     page = service.get_public_page("studio-aurora")
 
     assert [item.name for item in page.services] == ["Corte"]
+
+
+def test_public_page_shows_opening_hours_and_city(
+    client: TestClient, repository: InMemoryBusinessRepository
+) -> None:
+    repository.businesses[business_id] = make_business(
+        slug="studio-aurora",
+        is_published=True,
+        published_at=datetime.now(UTC),
+        description="Cuidado e beleza.",
+        city="Recife",
+    )
+    # Almoço: dois períodos no mesmo dia.
+    repository.hours += [
+        BusinessHour(
+            business_id=business_id, weekday=0, opens_at=time(9), closes_at=time(12)
+        ),
+        BusinessHour(
+            business_id=business_id, weekday=0, opens_at=time(13), closes_at=time(18)
+        ),
+        BusinessHour(
+            business_id=uuid4(), weekday=1, opens_at=time(8), closes_at=time(10)
+        ),
+    ]
+    app.dependency_overrides.pop(get_current_user)
+
+    page = client.get("/api/v1/public/pages/studio-aurora").json()
+
+    assert page["city"] == "Recife"
+    assert page["hours"] == [
+        {"weekday": 0, "opens_at": "09:00:00", "closes_at": "12:00:00"},
+        {"weekday": 0, "opens_at": "13:00:00", "closes_at": "18:00:00"},
+    ]
 
 
 def test_publish_sets_slug_date_and_commits(

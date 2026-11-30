@@ -1,12 +1,37 @@
 ---
 import SetupLayout from '@/layouts/SetupLayout.astro';
 import Icon from '@/components/Icon.astro';
+import { currentBusiness } from '@/lib/business';
+import { loadWeek, saveWeek } from '@/lib/business-hours';
+import { failureMessage } from '@/lib/form-post';
+import { SETUP_STEPS } from '@/lib/setup';
 
 /**
  * Configuração, passo 3. Cada dia aceita até 4 períodos (ex.: 08:00–12:00 e 14:00–18:00), no
  * mesmo formato do back: `PUT /api/v1/business-hours` recebe uma lista de períodos por dia, sem
  * sobreposição. Os períodos viajam como JSON no campo escondido `periodos-<dia>`.
  */
+export const prerender = false;
+
+const business = await currentBusiness(Astro.locals);
+const token = Astro.locals.token;
+let error: string | undefined;
+
+if (business && token && Astro.request.method === 'POST') {
+  try {
+    await saveWeek(token, await Astro.request.formData());
+    return Astro.redirect(SETUP_STEPS[3]!.href, 303);
+  } catch (failure) {
+    error =
+      failure instanceof SyntaxError
+        ? 'Confira os horários de cada dia.'
+        : failureMessage(failure, { invalid: 'Confira os horários: o fim de cada período vem depois do começo, sem sobrepor.' });
+  }
+}
+
+// Com a API, a semana já salva; sem horário cadastrado, o padrão abaixo.
+const saved = business && token ? await loadWeek(token) : undefined;
+
 const DAYS = [
   { key: 'mon', label: 'Segunda-feira', open: true },
   { key: 'tue', label: 'Terça-feira', open: true },
@@ -18,16 +43,22 @@ const DAYS = [
   { key: 'sun', label: 'Domingo', open: false },
 ];
 const PADRAO = JSON.stringify([['09:00', '18:00']]);
+const days = DAYS.map((day) => {
+  const periods = saved?.[day.key as keyof typeof saved];
+  return saved ? { ...day, open: Boolean(periods), value: periods ? JSON.stringify(periods) : PADRAO } : { ...day, value: PADRAO };
+});
 ---
 
 <SetupLayout
   step={3}
   title="Quando você atende?"
   intro="Defina sua disponibilidade padrão. Ajustes pontuais poderão ser feitos na agenda."
+  saves={Boolean(business)}
+  error={error}
 >
   <ul class="days">
     {
-      DAYS.map((day) => (
+      days.map((day) => (
         <li class="day" data-day>
           <label class="day__toggle">
             <input
@@ -50,7 +81,7 @@ const PADRAO = JSON.stringify([['09:00', '18:00']]);
           >
             <Icon name="more" size={18} />
           </button>
-          <input type="hidden" name={`periodos-${day.key}`} value={PADRAO} data-day-value />
+          <input type="hidden" name={`periodos-${day.key}`} value={day.value} data-day-value />
           <div class="day__editor" hidden data-day-editor>
             <div class="periods" data-day-list />
             <p class="periods__error" role="alert" hidden data-day-error />

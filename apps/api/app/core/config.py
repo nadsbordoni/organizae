@@ -27,6 +27,22 @@ class Settings(BaseSettings):
     APP_ENV: Literal["development", "test", "production"] = "production"
     ASSISTANT_WRITES_ENABLED: bool = False
     BUSINESS_TIMEZONE: str = "America/Sao_Paulo"
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = Field(default=587, gt=0)
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: SecretStr = SecretStr("")
+    EMAIL_FROM: str = ""
+    REMINDER_LEAD_TIME_HOURS: int = Field(default=24, gt=0)
+    # Address of the public site, for the "my bookings" link in e-mails. Empty: no link.
+    PUBLIC_SITE_URL: str = ""
+    # Optional login created by scripts.seed_test_business for the test business.
+    SEED_USER_EMAIL: str = ""
+    SEED_USER_PASSWORD: SecretStr = SecretStr("")
+    TRIAL_DAYS: int = Field(default=15, gt=0)
+    GRACE_DAYS: int = Field(default=5, gt=0)
+    ASAAS_API_KEY: SecretStr = SecretStr("")
+    ASAAS_BASE_URL: str = "https://sandbox.asaas.com/api/v3"
+    ASAAS_WEBHOOK_TOKEN: SecretStr = SecretStr("")
 
     model_config = SettingsConfigDict(env_file=ROOT_DIR / ".env", extra="ignore")
 

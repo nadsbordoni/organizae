@@ -28,6 +28,9 @@ export function firstName(name: string | undefined): string | undefined {
   return first && !first.includes('@') ? first : undefined;
 }
 
+/** Para comparar textos na busca: sem acento, sem caixa e sem espaço nas pontas. */
+export const foldText = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+
 /** 'Marina Costa' → 'MC'; 'Bia' → 'BI'. */
 export function initials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);
@@ -52,6 +55,11 @@ export function weekdayLabel(date: IsoDate): string {
   return capitalize(
     new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(at(date)),
   );
+}
+
+/** 'Quarta-feira'. */
+export function weekdayName(date: IsoDate): string {
+  return capitalize(new Intl.DateTimeFormat('pt-BR', { weekday: 'long', timeZone: 'UTC' }).format(at(date)));
 }
 
 /** 'setembro de 2026'. */
@@ -84,7 +92,7 @@ export function endTime(row: Pick<AppointmentRow, 'start_time' | 'duration_min'>
   return toClock(toMinutes(row.start_time) + row.duration_min);
 }
 
-function serviceIds(row: AppointmentRow): string[] | undefined {
+export function serviceIds(row: AppointmentRow): string[] | undefined {
   try {
     const ids = JSON.parse(row.service_ids) as unknown;
     return Array.isArray(ids) ? ids.map(String) : undefined;
@@ -200,17 +208,6 @@ export function tenantNotConfigured(tenantSlug: string): Response {
   return new Response(`Conta ligada ao negócio "${tenantSlug}", que não está configurado.`, {
     status: 500,
     headers: { 'content-type': 'text/plain; charset=utf-8' },
-  });
-}
-
-/** Os últimos `count` meses até o de `today`, do mais antigo ao atual: `{ short: 'Dez', long: 'dezembro' }`. */
-export function lastMonths(today: IsoDate, count: number): Array<{ short: string; long: string }> {
-  const [year, month] = today.split('-').map(Number) as [number, number];
-  return Array.from({ length: count }, (_, i) => {
-    const date = new Date(Date.UTC(year, month - 1 - (count - 1 - i), 1));
-    const short = new Intl.DateTimeFormat('pt-BR', { month: 'short', timeZone: 'UTC' }).format(date);
-    const long = new Intl.DateTimeFormat('pt-BR', { month: 'long', timeZone: 'UTC' }).format(date);
-    return { short: capitalize(short.replace('.', '')), long };
   });
 }
 

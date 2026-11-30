@@ -42,6 +42,7 @@ with patch.dict(
     from app.main import app
 
 from test_appointment_concurrency import postgres_agenda  # noqa: F401
+from test_subscription_guard import subscribe
 
 from app.db.base import Base
 from app.modules.appointments.models import (
@@ -53,6 +54,7 @@ from app.modules.business_categories.models import BusinessCategory
 from app.modules.businesses.models import Business, ServiceMode
 from app.modules.professionals.models import Professional
 from app.modules.services.models import Service
+from app.modules.subscriptions.models import SubscriptionStatus
 from app.modules.users.models import User
 
 PASSWORD = "senha-de-teste-123"
@@ -393,6 +395,95 @@ def test_professional_cannot_cancel_bookings_or_colleague_blocks(
         assert response.status_code == 404
 
 
+def test_professional_cannot_cancel_block_created_by_the_owner(
+    client: TestClient,
+    owner: dict[str, str],
+    professional: dict[str, str],
+    database: Engine,
+) -> None:
+    vacation = client.post(
+        "/api/v1/appointments/blocks",
+        json={**block_payload, "professional_id": str(professional_id)},
+        headers=owner,
+    ).json()
+    with Session(database) as session:
+        # Bloqueio de antes da coluna existir: sem autor, conta como da dona.
+        old_block = Appointment(
+            business_id=business_id,
+            professional_id=professional_id,
+            starts_at=starts_at + timedelta(days=1),
+            ends_at=starts_at + timedelta(days=2),
+            status=AppointmentStatus.BLOCKED,
+            source=AppointmentSource.PANEL,
+        )
+        session.add(old_block)
+        session.commit()
+        old_block_id = old_block.id
+        saved = session.get(Appointment, UUID(vacation["id"]))
+        assert saved.created_by_user_id == owner_id
+
+    for block_id in (vacation["id"], old_block_id):
+        response = client.delete(
+            f"/api/v1/me/agenda/blocks/{block_id}", headers=professional
+        )
+        assert response.status_code == 404
+    with Session(database) as session:
+        assert session.get(Appointment, UUID(vacation["id"])) is not None
+        assert session.get(Appointment, old_block_id) is not None
+
+
+def test_owner_can_cancel_block_created_by_the_professional(
+    client: TestClient,
+    owner: dict[str, str],
+    professional: dict[str, str],
+    database: Engine,
+) -> None:
+    block = client.post(
+        "/api/v1/me/agenda/blocks", json=block_payload, headers=professional
+    ).json()
+
+    response = client.delete(
+        f"/api/v1/appointments/blocks/{block['id']}", headers=owner
+    )
+
+    assert response.status_code == 204
+    with Session(database) as session:
+        assert session.get(Appointment, UUID(block["id"])) is None
+
+
+@pytest.mark.parametrize(
+    "subscription_status, read, write",
+    [
+        (SubscriptionStatus.ACTIVE, 200, 201),
+        (SubscriptionStatus.SUSPENDED, 200, 402),
+        (SubscriptionStatus.CANCELED, 402, 402),
+    ],
+)
+def test_professional_agenda_follows_the_business_subscription(
+    client: TestClient,
+    professional: dict[str, str],
+    database: Engine,
+    subscription_status: SubscriptionStatus,
+    read: int,
+    write: int,
+) -> None:
+    subscribe(database, business_id, subscription_status)
+
+    listing = client.get(
+        "/api/v1/me/agenda/blocks",
+        params={
+            "starts_at": starts_at.isoformat(),
+            "ends_at": (starts_at + timedelta(days=1)).isoformat(),
+        },
+        headers=professional,
+    )
+    creation = client.post(
+        "/api/v1/me/agenda/blocks", json=block_payload, headers=professional
+    )
+
+    assert (listing.status_code, creation.status_code) == (read, write)
+
+
 # --- O profissional só enxerga a própria agenda ---
 
 
@@ -554,8 +645,7 @@ def test_migration_links_users_to_professionals() -> None:
     )
     scripts = ScriptDirectory.from_config(config)
     revision = scripts.get_revision("4d8e2b7c1a95")
-    assert revision.down_revision == "9b72e4f1a603"
-    assert scripts.get_current_head() == "4d8e2b7c1a95"
+    assert revision.down_revision == "a722e6133d6d"
 
     output = StringIO()
     context = MigrationContext.configure(
@@ -572,3 +662,25 @@ def test_migration_links_users_to_professionals() -> None:
         "CONSTRAINT ck_users_single_role CHECK "
         "(business_id IS NULL OR professional_id IS NULL)" in sql
     )
+
+
+def test_migration_stores_the_block_author() -> None:
+    config = Config()
+    config.set_main_option(
+        "script_location", str(Path(__file__).resolve().parents[1] / "alembic")
+    )
+    scripts = ScriptDirectory.from_config(config)
+    revision = scripts.get_revision("6e1f4a9c27d8")
+    assert revision.down_revision == "4d8e2b7c1a95"
+    assert len(scripts.get_heads()) == 1
+
+    output = StringIO()
+    context = MigrationContext.configure(
+        dialect_name="postgresql", opts={"as_sql": True, "output_buffer": output}
+    )
+    with Operations.context(context):
+        revision.module.upgrade()
+    sql = output.getvalue()
+
+    assert "ADD COLUMN created_by_user_id UUID" in sql
+    assert "FOREIGN KEY(created_by_user_id) REFERENCES users (id)" in sql

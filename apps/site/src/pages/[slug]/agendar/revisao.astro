@@ -1,26 +1,27 @@
 ---
 import ActionButton from '@/components/ActionButton.astro';
 import DetailList from '@/components/DetailList.astro';
+import FormAlert from '@/components/FormAlert.astro';
 import TextField from '@/components/TextField.astro';
 import BookingPage from '@/components/agenda/BookingPage.astro';
 import ServiceLine from '@/components/agenda/ServiceLine.astro';
+import { formatDuration, formatLongDate, isIsoDate, toClock, toMinutes } from '@/lib/agenda';
 import { BOOKING_PATH } from '@/lib/blocks';
-import { bookingPaths } from '@/config';
-import type { SiteConfig } from '@/types/site';
-import type { Agenda } from '@/types/agenda';
+import { failureMessage, readForm } from '@/lib/form-post';
+import { rememberCustomer } from '@/lib/customer-session';
+import { bookOnline } from '@/lib/public-booking';
+import { publicSite } from '@/lib/public-site';
 
 /**
- * Passo 3 de 3: conferir e enviar. TODAS as linhas de serviço saem `hidden`, porque o build
- * não sabe a escolha; o script mostra as que vieram na query.
+ * Passo 3 de 3: conferir e enviar. Sem a API, TODAS as linhas de serviço saem `hidden` e o script
+ * mostra as que vieram na query; o pedido segue pelo WhatsApp. Com a API, a tela sai pronta do
+ * servidor, pede nome e WhatsApp e reserva o horário de verdade.
  */
-export const getStaticPaths = bookingPaths;
+export const prerender = false;
 
-interface Props {
-  site: SiteConfig;
-  agenda: Agenda;
-}
-
-const { site, agenda }: Props = Astro.props;
+const site = await publicSite(Astro.params.slug);
+const agenda = site?.agenda;
+if (!site || !agenda) return new Response(null, { status: 404 });
 
 const visibleServices = agenda.categories
   .filter((category) => !category.hidden)
@@ -32,9 +33,51 @@ const visibleServices = agenda.categories
 
 const base = `/${site.slug}/${BOOKING_PATH}`;
 
-const privacyNote =
-  agenda.privacyNote ??
-  'Seus dados vão direto para a conversa no WhatsApp. Não guardamos nada neste site.';
+const privacyNote = site.api
+  ? `Seu nome e seu WhatsApp vão para ${site.profile.name}, para confirmar e lembrar o horário.`
+  : (agenda.privacyNote ?? 'Seus dados vão direto para a conversa no WhatsApp. Não guardamos nada neste site.');
+
+const params = Astro.url.searchParams;
+const wanted = (params.get('servicos') ?? '').split(',');
+const chosen = site.api ? visibleServices.find(({ service }) => wanted.includes(service.id)) : undefined;
+const date = params.get('data') ?? '';
+const time = params.get('hora') ?? '';
+const valid = Boolean(chosen && isIsoDate(date) && /^([01]\d|2[0-3]):[0-5]\d$/.test(time));
+if (site.api && !valid) return Astro.redirect(chosen ? `${base}/data?${params}` : base, 303);
+
+const values = { nome: '', telefone: '', email: '', observacoes: '' };
+let error: string | undefined;
+
+if (site.api && chosen && Astro.request.method === 'POST') {
+  const field = await readForm(Astro.request);
+  Object.assign(values, { nome: field('nome'), telefone: field('telefone'), email: field('email'), observacoes: field('observacoes') });
+  const phone = values.telefone.replace(/\D/g, '');
+  if (phone.length < 10 || phone.length > 13) {
+    error = 'Confira o WhatsApp, com DDD.';
+  } else {
+    try {
+      const booked = await bookOnline(site.api.businessId, chosen.service.id, date, time, {
+        name: values.nome,
+        phone,
+        email: values.email,
+        notes: values.observacoes,
+      });
+      // A partir daqui, a cliente já entra em "Meus agendamentos" deste negócio.
+      if (booked.customer_token) rememberCustomer(Astro.cookies, site.slug, booked.customer_token, { secure: Astro.url.protocol === 'https:' });
+      return Astro.redirect(`${base}/enviado?${params}`, 303);
+    } catch (failure) {
+      error = failureMessage(failure, {
+        conflict: 'Esse horário acabou de ser ocupado. Volte e escolha outro.',
+        starts_at: 'Esse horário não está mais disponível. Volte e escolha outro.',
+        customer_name: 'Digite seu nome completo.',
+        customer_phone: 'Confira o WhatsApp, com DDD.',
+        customer_email: 'Confira o e-mail.',
+        invalid: 'Não foi possível reservar esse horário. Volte e escolha outro.',
+      });
+    }
+  }
+}
+const ends = chosen ? toClock(toMinutes(time) + chosen.service.durationMinutes) : '';
 ---
 
 <BookingPage
@@ -44,6 +87,71 @@ const privacyNote =
   backHref={`${base}/data`}
   backLabel="Voltar para a escolha de data"
 >
+  {
+    site.api && chosen ? (
+      <form class="review" method="post">
+        {error && <FormAlert message={error} />}
+        <div class="card">
+          <DetailList
+            items={[
+              { icon: 'calendar', label: 'Data', text: formatLongDate(date) },
+              { icon: 'clock', label: 'Horário', text: `${time} às ${ends}` },
+            ]}
+          />
+        </div>
+
+        <div class="card">
+          <ul class="lines">
+            <ServiceLine service={chosen.service} categoryName={chosen.categoryName} shown />
+          </ul>
+          <div class="totals">
+            <span class="totals__row">
+              <span>Duração</span>
+              <strong>{formatDuration(chosen.service.durationMinutes)}</strong>
+            </span>
+            <span class="totals__row">
+              <span>Valor</span>
+              <strong>{chosen.service.price ?? ''}</strong>
+            </span>
+          </div>
+        </div>
+
+        <TextField id="nome" label="Seu nome" autocomplete="name" maxlength={120} value={values.nome} required />
+        <TextField
+          id="telefone"
+          label="WhatsApp"
+          type="tel"
+          autocomplete="tel"
+          placeholder="(00) 00000-0000"
+          pattern="[0-9\(\)+ \-]{10,20}"
+          title="Só números, com DDD. Ex.: (81) 99999-9999"
+          value={values.telefone}
+          required
+        />
+        <TextField
+          id="email"
+          label="E-mail"
+          type="email"
+          autocomplete="email"
+          hint="Para receber a confirmação e o lembrete."
+          value={values.email}
+          optional
+        />
+        <TextField
+          id="observacoes"
+          label="Observações"
+          rows={3}
+          maxlength={400}
+          optional
+          placeholder="Ex.: alguma preferência, dúvida ou informação importante?"
+          value={values.observacoes}
+        />
+
+        <p class="privacy">{privacyNote}</p>
+
+        <ActionButton label="Confirmar agendamento" type="submit" />
+      </form>
+    ) : (
   <div data-step-review>
     <div class="card">
       <DetailList
@@ -105,6 +213,8 @@ const privacyNote =
 
     <ActionButton label="Enviar pedido" href={`${base}/enviado`} data-submit />
   </div>
+    )
+  }
 </BookingPage>
 
 <script>
@@ -117,7 +227,8 @@ const privacyNote =
 </script>
 
 <style>
-  [data-step-review] {
+  [data-step-review],
+  .review {
     display: flex;
     flex-direction: column;
     gap: 18px;

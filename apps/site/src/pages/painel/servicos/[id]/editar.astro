@@ -1,0 +1,68 @@
+---
+import PanelLayout from '@/layouts/PanelLayout.astro';
+import PanelHeading from '@/components/painel/PanelHeading.astro';
+import ServiceForm from '@/components/painel/ServiceForm.astro';
+import { catalogServices } from '@/lib/catalog';
+import { demoOptions } from '@/lib/dados-exemplo';
+import { tenantNotConfigured } from '@/lib/painel';
+import { panelSite } from '@/lib/business';
+import { panelData } from '@/lib/panel-data';
+import { readServiceForm, saveService, serviceError } from '@/lib/catalog-api';
+import type { Service } from '@/types/agenda';
+
+/** Editar serviço, aberto pelo catálogo. Com a API: `PATCH /services/{id}` e quem o atende. */
+export const prerender = false;
+
+const user = Astro.locals.user;
+const site = await panelSite(Astro.locals);
+if (!site) return tenantNotConfigured(user.tenantSlug);
+
+const found = catalogServices(site.agenda).find(({ service }) => service.id === Astro.params.id);
+if (!found) return new Response(null, { status: 404 });
+
+const professionals = await panelData(Astro.locals, demoOptions(Astro.url, Astro.cookies)).professionals();
+
+const token = Astro.locals.token;
+const live = Boolean(token && user.sessionId === 'api');
+let error: string | undefined;
+let draft: (Service & { categoryId: string; professionals?: string[] }) | undefined;
+
+if (live && Astro.request.method === 'POST') {
+  const input = readServiceForm(await Astro.request.formData());
+  try {
+    await saveService(token!, input, user.name ?? site.profile.name, found.service.id);
+    return Astro.redirect('/painel/servicos?salvo', 303);
+  } catch (failure) {
+    error = serviceError(failure);
+    draft = {
+      id: found.service.id,
+      name: input.name,
+      description: input.description,
+      price: input.price,
+      durationMinutes: input.minutes,
+      categoryId: input.categoryId,
+      ...(input.professionals ? { professionals: input.professionals } : {}),
+      ...(input.state === 'active' ? {} : { hidden: true }),
+    };
+  }
+}
+---
+
+<PanelLayout site={site} user={user} current="servicos" title={`Editar ${found.service.name}`}>
+  <PanelHeading
+    eyebrow={`Catálogo · ${found.category.name}`}
+    title={found.service.name}
+    intro="Mudanças no preço e na duração valem para os próximos agendamentos."
+  />
+  <ServiceForm
+    action={live ? `/painel/servicos/${found.service.id}/editar` : '/painel/servicos?salvo'}
+    cancelHref="/painel/servicos"
+    submitLabel="Salvar alterações"
+    agenda={site.agenda}
+    professionals={professionals}
+    serviceId={found.service.id}
+    live={live}
+    error={error}
+    draft={draft}
+  />
+</PanelLayout>

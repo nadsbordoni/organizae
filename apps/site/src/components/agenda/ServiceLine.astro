@@ -13,14 +13,16 @@ interface Props {
   /** 'Blindagem' sozinho é vago na conferência. */
   categoryName?: string;
   removable?: boolean;
+  /** Já visível: a revisão do agendamento pela API sai pronta do servidor. */
+  shown?: boolean;
 }
 
-const { service, categoryName, removable = false }: Props = Astro.props;
+const { service, categoryName, removable = false, shown = false }: Props = Astro.props;
 
 const meta = [formatDuration(service.durationMinutes), service.price].filter(Boolean).join(' · ');
 ---
 
-<li class="line" data-service-line={service.id} hidden>
+<li class="line" data-service-line={service.id} hidden={!shown}>
   <span class="line__text">
     <span class="line__name">{service.name}</span>
     <span class="line__meta">

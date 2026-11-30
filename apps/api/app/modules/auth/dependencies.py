@@ -6,6 +6,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import UUID4
 from sqlalchemy.orm import Session
 
+from app.core.security import decode_customer_token
 from app.db.session import get_db
 from app.modules.auth.exceptions import AuthConfigurationError, InvalidAccessTokenError
 from app.modules.auth.service import AuthService
@@ -39,6 +40,17 @@ def get_current_user(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Authentication is unavailable",
         ) from None
+
+
+def get_platform_admin(
+    current_user: Annotated[User, Depends(get_current_user)],
+) -> User:
+    if not current_user.is_platform_admin:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Platform admin access required",
+        )
+    return current_user
 
 
 def get_current_business_id(
@@ -81,3 +93,29 @@ def get_current_professional(
             detail="Professional access is disabled",
         )
     return professional
+
+
+def get_customer_phone(
+    business_id: UUID4,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
+) -> str:
+    """Phone of the customer whose link was opened; the link only works in its own business."""
+    denied = HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Could not validate customer access",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    if credentials is None:
+        raise denied
+    try:
+        payload = decode_customer_token(credentials.credentials)
+    except InvalidAccessTokenError:
+        raise denied from None
+    except AuthConfigurationError:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Authentication is unavailable",
+        ) from None
+    if payload.sub != business_id:
+        raise denied
+    return payload.phone

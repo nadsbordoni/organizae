@@ -9,7 +9,7 @@ from pydantic import ValidationError
 
 from app.core.config import settings
 from app.modules.auth.exceptions import AuthConfigurationError, InvalidAccessTokenError
-from app.modules.auth.schemas import TokenPayload
+from app.modules.auth.schemas import CustomerTokenPayload, TokenPayload
 
 _password_hasher = PasswordHash.recommended()
 
@@ -52,6 +52,39 @@ def decode_access_token(token: str) -> TokenPayload:
         return TokenPayload.model_validate(payload)
     except (JWTInvalidTokenError, ValidationError):
         raise InvalidAccessTokenError("Invalid or expired access token") from None
+
+
+# Long enough to cover the booking window: the link in the confirmation e-mail must still work.
+CUSTOMER_TOKEN_DAYS = 60
+
+
+def create_customer_token(business_id: UUID, phone: str) -> str:
+    secret = _get_jwt_secret()
+    issued_at = datetime.now(UTC)
+    payload = CustomerTokenPayload(
+        sub=business_id,
+        phone=phone,
+        iat=int(issued_at.timestamp()),
+        exp=int((issued_at + timedelta(days=CUSTOMER_TOKEN_DAYS)).timestamp()),
+        token_type="customer",
+    )
+    return jwt.encode(
+        payload.model_dump(mode="json"), secret, algorithm=settings.JWT_ALGORITHM
+    )
+
+
+def decode_customer_token(token: str) -> CustomerTokenPayload:
+    secret = _get_jwt_secret()
+    try:
+        payload = jwt.decode(
+            token,
+            secret,
+            algorithms=[settings.JWT_ALGORITHM],
+            options={"require": ["sub", "iat", "exp", "token_type"]},
+        )
+        return CustomerTokenPayload.model_validate(payload)
+    except (JWTInvalidTokenError, ValidationError):
+        raise InvalidAccessTokenError("Invalid or expired customer access") from None
 
 
 def _get_jwt_secret() -> str:

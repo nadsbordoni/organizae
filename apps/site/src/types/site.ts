@@ -79,4 +79,6 @@ export interface SiteConfig {
   disclosure?: string;
   /** Padrão: nome do perfil e o ano. */
   footerNote?: string;
+  /** Negócio do banco (página publicada no painel): o agendamento reserva pela API em vez de abrir o WhatsApp. */
+  api?: { businessId: string };
 }
