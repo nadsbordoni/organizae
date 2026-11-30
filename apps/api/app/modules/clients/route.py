@@ -1,11 +1,13 @@
 from typing import Annotated
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, Query, Request, status
 from fastapi.responses import JSONResponse
 from pydantic import UUID4
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.db.session import get_db
 from app.modules.appointments.models import Appointment
 from app.modules.appointments.schemas import AppointmentResponse
@@ -17,8 +19,15 @@ from app.modules.clients.exceptions import (
     InvalidClientPaginationError,
 )
 from app.modules.clients.models import Client
-from app.modules.clients.schemas import ClientCreate, ClientResponse, ClientUpdate
+from app.modules.clients.schemas import (
+    ClientCreate,
+    ClientPurchaseResponse,
+    ClientResponse,
+    ClientSummaryResponse,
+    ClientUpdate,
+)
 from app.modules.clients.service import ClientService
+from app.modules.financial_entries.models import FinancialEntry
 
 router = APIRouter(prefix="/clients", tags=["Clients"])
 
@@ -95,5 +104,27 @@ def list_client_appointments(
     limit: Annotated[int, Query(ge=1, le=100)] = 100,
 ) -> list[Appointment]:
     return service.list_appointments(
+        client_id, business_id=business_id, offset=offset, limit=limit
+    )
+
+
+@router.get("/{client_id}/summary", response_model=ClientSummaryResponse)
+def get_client_summary(
+    client_id: UUID4, business_id: CurrentBusinessId, service: ClientServiceDep
+) -> ClientSummaryResponse:
+    return service.get_summary(
+        client_id, business_id=business_id, tz=ZoneInfo(settings.BUSINESS_TIMEZONE)
+    )
+
+
+@router.get("/{client_id}/purchases", response_model=list[ClientPurchaseResponse])
+def list_client_purchases(
+    client_id: UUID4,
+    business_id: CurrentBusinessId,
+    service: ClientServiceDep,
+    offset: Annotated[int, Query(ge=0)] = 0,
+    limit: Annotated[int, Query(ge=1, le=100)] = 100,
+) -> list[FinancialEntry]:
+    return service.list_purchases(
         client_id, business_id=business_id, offset=offset, limit=limit
     )

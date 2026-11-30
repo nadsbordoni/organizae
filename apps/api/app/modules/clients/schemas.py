@@ -1,5 +1,6 @@
 import re
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Annotated
 
 from pydantic import (
@@ -90,3 +91,26 @@ class ClientResponse(BaseModel):
     referral: ClientReferral | None
     whatsapp_opt_in: bool
     created_at: datetime
+
+
+class ClientSummaryResponse(BaseModel):
+    """Relationship of one client with the business, from completed visits."""
+
+    client_id: UUID4
+    visits: int
+    first_visit_at: datetime | None
+    last_visit_at: datetime | None
+    days_since_last_visit: int | None
+    total_spent: Decimal
+
+
+class ClientPurchaseResponse(BaseModel):
+    """Income received for one of the client's appointments."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID4
+    appointment_id: UUID4
+    description: str
+    amount: Decimal
+    paid_at: datetime
