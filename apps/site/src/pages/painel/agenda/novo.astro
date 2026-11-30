@@ -131,7 +131,7 @@ const clientOptions = [
           )}
           <label class="date">
             <span class="date__label">Dia</span>
-            <input class="date__input" type="date" name="data" value={date} min={hoje} max={addDays(hoje, 90)} data-date />
+            <input class="date__input" type="date" name="data" value={date} min={hoje} max={addDays(hoje, site.agenda?.horizonDays ?? 90)} data-date />
           </label>
           <noscript>
             <ActionButton label="Ver horários" variant="secondary" type="submit" full={false} />

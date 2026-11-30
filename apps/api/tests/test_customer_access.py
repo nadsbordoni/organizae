@@ -36,6 +36,7 @@ from app.modules.appointments.exceptions import (
 from app.modules.appointments.models import Appointment, AppointmentStatus
 from app.modules.appointments.notifications import confirmation_message, customer_link
 from app.modules.appointments.repository import AppointmentRepository
+from app.modules.appointments.rules import BookingRules
 from app.modules.appointments.schemas import RescheduleRequest
 from app.modules.appointments.service import AppointmentService
 from app.modules.auth.exceptions import InvalidAccessTokenError
@@ -88,6 +89,7 @@ def test_expired_or_forged_customer_token_is_refused() -> None:
 def service() -> AppointmentService:
     service = AppointmentService(Mock(spec=Session), tz)
     service.repository = Mock(spec=AppointmentRepository)
+    service.repository.get_booking_rules.return_value = BookingRules()
     service.business_repository = Mock(spec=BusinessRepository)
     service.repository.lock_business.return_value = business_id
     return service

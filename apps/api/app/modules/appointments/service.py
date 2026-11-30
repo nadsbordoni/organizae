@@ -27,6 +27,7 @@ from app.modules.appointments.notifications import (
     send_email,
 )
 from app.modules.appointments.repository import AppointmentRepository
+from app.modules.appointments.rules import BookingRules
 from app.modules.appointments.schemas import (
     AppointmentStatusUpdate,
     AppointmentUpdate,
@@ -41,13 +42,13 @@ from app.modules.professionals.models import Professional
 from app.modules.services.models import Service
 
 SLOT_INTERVAL = timedelta(minutes=30)
-BOOKING_WINDOW = timedelta(days=120)
+# Without rules saved, as before; the seed also reads the window from here.
+DEFAULT_RULES = BookingRules()
+BOOKING_WINDOW = DEFAULT_RULES.horizon
 MAX_LISTING_RANGE = timedelta(days=31)
 # Against abuse of the public page: future bookings allowed per phone.
 MAX_FUTURE_BOOKINGS_PER_PHONE = 3
 EDITABLE_STATUSES = (AppointmentStatus.PENDING, AppointmentStatus.CONFIRMED)
-# Same default as the customer area of the site: later than this, she talks to the business.
-CUSTOMER_CANCEL_NOTICE = timedelta(hours=12)
 
 
 def build_slots(
@@ -57,15 +58,24 @@ def build_slots(
     busy: list[tuple[datetime, datetime]],
     now: datetime,
     tz: ZoneInfo,
+    rules: BookingRules = DEFAULT_RULES,
 ) -> list[datetime]:
-    """Free start times of `day` inside the opening windows, every SLOT_INTERVAL."""
+    """Free start times of `day` inside the opening windows, every SLOT_INTERVAL.
+
+    `rules.notice` pushes the first offered time away from now, and `rules.buffer` keeps that
+    much free time before and after every booking already in the agenda.
+    """
+    earliest = now + rules.notice
+    gap = rules.buffer
     slots = []
     for opens_at, closes_at in hours:
         start = datetime.combine(day, opens_at, tz)
         window_end = datetime.combine(day, closes_at, tz)
         while start + duration <= window_end:
             end = start + duration
-            if start > now and not any(s < end and e > start for s, e in busy):
+            if start > earliest and not any(
+                s - gap < end and e + gap > start for s, e in busy
+            ):
                 slots.append(start)
             start += SLOT_INTERVAL
     return sorted(slots)
@@ -116,9 +126,10 @@ class AppointmentService:
         now = now or datetime.now(UTC)
         self._ensure_business(business_id)
         service = self._get_bookable_service(business_id, service_id, professional_id)
-        if day > (now + BOOKING_WINDOW).astimezone(self.tz).date():
+        rules = self.repository.get_booking_rules(business_id)
+        if day > (now + rules.horizon).astimezone(self.tz).date():
             return []
-        return self._free_slots(business_id, professional_id, service, day, now)
+        return self._free_slots(business_id, professional_id, service, day, now, rules)
 
     def book_online(
         self,
@@ -158,10 +169,16 @@ class AppointmentService:
                 business_id, booking.service_id, booking.professional_id
             )
             starts_at = booking.starts_at.astimezone(self.tz)
-            if starts_at > now + BOOKING_WINDOW:
+            rules = self.repository.get_booking_rules(business_id)
+            if starts_at > now + rules.horizon:
                 raise InvalidBookingError("Time is outside the booking window")
             free = self._free_slots(
-                business_id, booking.professional_id, service, starts_at.date(), now
+                business_id,
+                booking.professional_id,
+                service,
+                starts_at.date(),
+                now,
+                rules,
             )
             if starts_at not in free:
                 raise AppointmentConflictError("This time is no longer available")
@@ -308,7 +325,8 @@ class AppointmentService:
     ) -> Service:
         if appointment.starts_at <= now:
             raise InvalidBookingError("Appointment has already started")
-        if starts_at > now + BOOKING_WINDOW:
+        rules = self.repository.get_booking_rules(appointment.business_id)
+        if starts_at > now + rules.horizon:
             raise InvalidBookingError("Time is outside the booking window")
         service = self._get_bookable_service(
             appointment.business_id, service_id, professional_id
@@ -319,6 +337,7 @@ class AppointmentService:
             service,
             starts_at.astimezone(self.tz).date(),
             now,
+            rules,
             exclude_appointment_id=appointment.id,
         )
         if starts_at not in free:
@@ -448,9 +467,10 @@ class AppointmentService:
                 raise AppointmentNotFoundError("Appointment not found")
             if appointment.status not in EDITABLE_STATUSES:
                 raise InvalidBookingError("Only upcoming appointments can be cancelled")
-            if appointment.starts_at - now < CUSTOMER_CANCEL_NOTICE:
+            notice = self.repository.get_booking_rules(business_id).cancel_notice
+            if appointment.starts_at - now < notice:
                 raise InvalidBookingError(
-                    "Cancellations close 12 hours before the appointment"
+                    "Cancellations by the customer are closed for this appointment"
                 )
             appointment.status = AppointmentStatus.CANCELLED
             self.session.flush()
@@ -561,6 +581,7 @@ class AppointmentService:
         service: Service,
         day: date,
         now: datetime,
+        rules: BookingRules,
         exclude_appointment_id: UUID | None = None,
     ) -> list[datetime]:
         hours = [
@@ -585,6 +606,7 @@ class AppointmentService:
             busy,
             now,
             self.tz,
+            rules,
         )
 
     def _ensure_business(self, business_id: UUID) -> None:

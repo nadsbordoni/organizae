@@ -11,6 +11,7 @@ from pydantic import (
     ConfigDict,
     Field,
     StringConstraints,
+    ValidationInfo,
     field_validator,
     model_validator,
 )
@@ -63,6 +64,10 @@ def normalize_tax_id(value: str) -> str:
     return tax_id
 
 
+BufferMinutes = Annotated[int, Field(ge=0, le=120)]
+NoticeHours = Annotated[int, Field(ge=0, le=168)]
+HorizonDays = Annotated[int, Field(ge=1, le=365)]
+
 BusinessName = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=150)
 ]
@@ -108,10 +113,23 @@ class BusinessUpdate(BaseModel):
     city: CityName | None = None
     instagram: InstagramHandle | None = None
     tax_id: TaxId | None = None
+    booking_buffer_minutes: BufferMinutes | None = None
+    min_notice_hours: NoticeHours | None = None
+    booking_horizon_days: HorizonDays | None = None
+    cancel_notice_hours: NoticeHours | None = None
 
     @model_validator(mode="after")
     def validate_required_fields(self) -> "BusinessUpdate":
-        for field_name in ("name", "category_id", "whatsapp", "service_mode"):
+        for field_name in (
+            "name",
+            "category_id",
+            "whatsapp",
+            "service_mode",
+            "booking_buffer_minutes",
+            "min_notice_hours",
+            "booking_horizon_days",
+            "cancel_notice_hours",
+        ):
             if (
                 field_name in self.model_fields_set
                 and getattr(self, field_name) is None
@@ -128,6 +146,22 @@ class BusinessResponse(BusinessCreate):
     is_published: bool = False
     published_at: datetime | None = None
     logo_updated_at: datetime | None = None
+    booking_buffer_minutes: int = 0
+    min_notice_hours: int = 0
+    booking_horizon_days: int = 120
+    cancel_notice_hours: int = 12
+
+    @field_validator(
+        "booking_buffer_minutes",
+        "min_notice_hours",
+        "booking_horizon_days",
+        "cancel_notice_hours",
+        mode="before",
+    )
+    @classmethod
+    def default_unsaved_rules(cls, value: int | None, info: ValidationInfo) -> int:
+        # Like is_published: the column defaults are only applied on flush.
+        return cls.model_fields[info.field_name].default if value is None else value
 
     @field_validator("is_published", mode="before")
     @classmethod
@@ -174,3 +208,7 @@ class PublicPageResponse(BaseModel):
     services: list[PublicPageServiceResponse]
     hours: list[PublicPageHourResponse]
     logo_updated_at: datetime | None
+    # What the calendar of the page needs; the API checks them again when booking.
+    min_notice_hours: int
+    booking_horizon_days: int
+    cancel_notice_hours: int

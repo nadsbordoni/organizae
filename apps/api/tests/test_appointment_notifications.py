@@ -28,6 +28,7 @@ from app.modules.appointments.models import (
     AppointmentStatus,
 )
 from app.modules.appointments.repository import AppointmentRepository
+from app.modules.appointments.rules import BookingRules
 from app.modules.appointments.schemas import AppointmentStatusUpdate
 from app.modules.appointments.service import AppointmentService
 from app.modules.business_categories.models import BusinessCategory  # noqa: F401
@@ -62,6 +63,7 @@ def booking(**overrides: object) -> Appointment:
 def service() -> AppointmentService:
     appointment_service = AppointmentService(Mock(spec=Session), tz)
     appointment_service.repository = Mock(spec=AppointmentRepository)
+    appointment_service.repository.get_booking_rules.return_value = BookingRules()
     appointment_service.repository.lock_business.return_value = business_id
     appointment_service.repository.get_booking_names.return_value = ("Corte", "Ana")
     appointment_service.business_repository = Mock(spec=BusinessRepository)

@@ -10,6 +10,7 @@ from uuid import UUID
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.modules.appointments.rules import rules_of
 from app.modules.auth.exceptions import InvalidAccessTokenError
 from app.modules.business_categories.models import BusinessCategory
 from app.modules.businesses.exceptions import (
@@ -170,6 +171,7 @@ class BusinessService:
             raise BusinessNotFoundError("Business page not found")
 
         services = self.repository.list_active_services(business.id)
+        rules = rules_of(business)
         return PublicPageResponse(
             id=business.id,
             slug=business.slug,
@@ -190,6 +192,9 @@ class BusinessService:
                 for hour in self.repository.list_business_hours(business.id)
             ],
             logo_updated_at=business.logo_updated_at,
+            min_notice_hours=rules.min_notice_hours,
+            booking_horizon_days=rules.horizon_days,
+            cancel_notice_hours=rules.cancel_notice_hours,
         )
 
     def _missing_fields_to_publish(self, business: Business) -> list[str]:

@@ -35,6 +35,7 @@ from app.modules.appointments.models import (
     BusinessHour,
 )
 from app.modules.appointments.repository import AppointmentRepository
+from app.modules.appointments.rules import BookingRules
 from app.modules.appointments.schemas import (
     BusinessHoursUpdate,
     OnlineBookingRequest,
@@ -111,6 +112,7 @@ def test_business_hours_reject_overlap() -> None:
 def service() -> AppointmentService:
     appointment_service = AppointmentService(Mock(spec=Session), tz)
     appointment_service.repository = Mock(spec=AppointmentRepository)
+    appointment_service.repository.get_booking_rules.return_value = BookingRules()
     appointment_service.business_repository = Mock(spec=BusinessRepository)
     appointment_service.repository.list_hours.return_value = hours
     appointment_service.repository.list_busy.return_value = [(at(8), at(8, 30))]

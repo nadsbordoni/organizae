@@ -9,7 +9,7 @@ import type { SiteConfig } from '@/types/site';
  * Casca das Configurações: o mesmo título e o mesmo submenu em todas as áreas e subtelas, para a
  * pessoa saber onde está e voltar de qualquer lugar. Área sem tela fica com "Em breve", sem link.
  */
-export type SettingsSection = 'negocio' | 'equipe';
+export type SettingsSection = 'negocio' | 'equipe' | 'agendamento';
 
 interface Props {
   site: SiteConfig;
@@ -25,7 +25,7 @@ const { site, user, section, title, subpage = false } = Astro.props;
 const SECTIONS: Array<{ key?: SettingsSection; label: string; href?: string }> = [
   { key: 'negocio', label: 'Negócio', href: '/painel/configuracoes' },
   { key: 'equipe', label: 'Equipe', href: '/painel/configuracoes/equipe' },
-  { label: 'Agendamento' },
+  { key: 'agendamento', label: 'Agendamento', href: '/painel/configuracoes/agendamento' },
   { label: 'Página pública' },
   { label: 'Notificações' },
   { label: 'Plano e cobrança' },

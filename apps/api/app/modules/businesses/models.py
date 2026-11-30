@@ -8,6 +8,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Integer,
     LargeBinary,
     String,
     Text,
@@ -79,6 +80,19 @@ class Business(Base):
     # Also the cache key of the image: a new upload gets a new URL.
     logo_updated_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
+    )
+    # Booking rules (step 5 of the setup); ranges are checked in the migration too.
+    booking_buffer_minutes: Mapped[int] = mapped_column(
+        Integer, default=0, server_default=text("0"), nullable=False
+    )
+    min_notice_hours: Mapped[int] = mapped_column(
+        Integer, default=0, server_default=text("0"), nullable=False
+    )
+    booking_horizon_days: Mapped[int] = mapped_column(
+        Integer, default=120, server_default=text("120"), nullable=False
+    )
+    cancel_notice_hours: Mapped[int] = mapped_column(
+        Integer, default=12, server_default=text("12"), nullable=False
     )
 
     category: Mapped["BusinessCategory"] = relationship(

@@ -2,6 +2,8 @@ import { getSite } from '@/config';
 import { ApiError, api, apiEnabled } from './api';
 import { businessAgenda } from './appointments';
 import { BUSINESS_SEGMENTS } from './painel';
+import { SUGGESTED_RULES } from './booking-rules';
+import type { BookingRuleValues } from './booking-rules';
 import { businessCategories } from './signup';
 import type { SiteConfig } from '@/types/site';
 
@@ -32,6 +34,22 @@ export interface BusinessRow {
   is_published: boolean;
   /** Muda a cada logo enviado: é a versão na URL da imagem. */
   logo_updated_at: string | null;
+  booking_buffer_minutes: number;
+  min_notice_hours: number;
+  booking_horizon_days: number;
+  cancel_notice_hours: number;
+}
+
+/**
+ * As regras salvas. Negócio que nunca passou pelo passo 5 ainda está com os valores de antes das
+ * regras (sem intervalo, sem antecedência, 120 dias): o passo abre com as sugestões do protótipo.
+ */
+export function savedRules(business: BusinessRow): BookingRuleValues {
+  const untouched =
+    business.booking_buffer_minutes === 0 && business.min_notice_hours === 0 && business.booking_horizon_days === 120;
+  if (untouched && business.cancel_notice_hours === 12) return SUGGESTED_RULES;
+  const { booking_buffer_minutes, min_notice_hours, booking_horizon_days, cancel_notice_hours } = business;
+  return { booking_buffer_minutes, min_notice_hours, booking_horizon_days, cancel_notice_hours };
 }
 
 export const onlyDigits = (value: string) => value.replace(/\D/g, '');
@@ -111,6 +129,13 @@ export async function panelSite(locals: App.Locals): Promise<SiteConfig | undefi
       ...(business.description ? { headline: business.description } : {}),
       ...(logoAvatar(business) ? { avatar: logoAvatar(business)! } : {}),
     },
-    agenda: { ...site.agenda, ...agenda, request },
+    agenda: {
+      ...site.agenda,
+      ...agenda,
+      request,
+      minNoticeHours: business.min_notice_hours,
+      horizonDays: business.booking_horizon_days,
+      cancelNoticeHours: business.cancel_notice_hours,
+    },
   };
 }

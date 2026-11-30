@@ -9,6 +9,7 @@ from app.modules.appointments.models import (
     AppointmentStatus,
     BusinessHour,
 )
+from app.modules.appointments.rules import BookingRules, rules_of
 from app.modules.appointments.schemas import BusinessHourItem
 from app.modules.businesses.models import Business
 from app.modules.professionals.models import Professional
@@ -25,6 +26,10 @@ class AppointmentRepository:
         return self.session.scalar(
             select(Business.id).where(Business.id == business_id).with_for_update()
         )
+
+    def get_booking_rules(self, business_id: UUID) -> BookingRules:
+        business = self.session.get(Business, business_id)
+        return rules_of(business) if business is not None else BookingRules()
 
     def has_overlap(
         self,

@@ -25,6 +25,9 @@ interface PublicPageResponse {
   services: Array<{ id: string; name: string; description: string | null; price: string; duration_minutes: number }>;
   hours: BusinessHourResponse[];
   logo_updated_at: string | null;
+  min_notice_hours: number;
+  booking_horizon_days: number;
+  cancel_notice_hours: number;
 }
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -65,9 +68,10 @@ function toSite(page: PublicPageResponse): SiteConfig {
     agenda: {
       timezone: 'America/Sao_Paulo',
       hours: toWeekHours(page.hours),
-      // Quem decide a antecedência e os horários livres é a API (`/availability`); aqui o
-      // calendário só não oferece dia fechado.
-      minNoticeHours: 0,
+      // As regras do negócio: o calendário não oferece dia fora delas, e a API confere de novo.
+      minNoticeHours: page.min_notice_hours,
+      horizonDays: page.booking_horizon_days,
+      cancelNoticeHours: page.cancel_notice_hours,
       request: { via: 'whatsapp', phone },
       categories: [
         {
