@@ -6,6 +6,7 @@ from uuid import UUID
 from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
+from app.modules.appointments.models import BusinessHour
 from app.modules.businesses.models import Business
 from app.modules.businesses.schemas import BusinessCreate, BusinessUpdate
 from app.modules.services.models import Service
@@ -68,6 +69,14 @@ class BusinessRepository:
             select(Service)
             .where(Service.business_id == business_id, Service.is_active.is_(True))
             .order_by(Service.name)
+        )
+        return list(self.session.scalars(statement).all())
+
+    def list_business_hours(self, business_id: UUID) -> list[BusinessHour]:
+        statement = (
+            select(BusinessHour)
+            .where(BusinessHour.business_id == business_id)
+            .order_by(BusinessHour.weekday, BusinessHour.opens_at)
         )
         return list(self.session.scalars(statement).all())
 

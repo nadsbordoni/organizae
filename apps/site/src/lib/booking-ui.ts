@@ -36,6 +36,11 @@ import type { Agenda, IsoDate, Service } from '@/types/agenda';
 
 export interface BookingContext {
   agenda: Agenda;
+  /**
+   * Negócio do banco: um serviço por agendamento e os horários livres de cada dia vindos da API
+   * por `slots` (`/api/horarios`), em vez de calculados aqui.
+   */
+  live?: { slots: string };
   business: {
     name: string;
     /** Ex: '/exemplo/agendar'. */
@@ -48,7 +53,7 @@ export interface BookingContext {
 /** Lido aqui, escrito no Astro. */
 export const SERVICE_FIELD_NAME = 'servicos';
 
-export function mountServices(root: HTMLElement, { agenda, business }: BookingContext): void {
+export function mountServices(root: HTMLElement, { agenda, business, live }: BookingContext): void {
   const now = nowInBusinessTime(agenda.timezone);
   const catalog = agenda.categories.flatMap((category) => category.services);
 
@@ -100,13 +105,19 @@ export function mountServices(root: HTMLElement, { agenda, business }: BookingCo
     if (isDisabled(next)) event.preventDefault();
   });
 
-  for (const box of checkboxes) box.addEventListener('change', sync);
+  for (const box of checkboxes) {
+    box.addEventListener('change', () => {
+      // A API reserva um serviço por agendamento: marcar um desmarca o outro.
+      if (live && box.checked) for (const other of checkboxes) other.checked = other === box;
+      sync();
+    });
+  }
   sync();
 }
 
 export function mountSchedule(
   root: HTMLElement,
-  { agenda, business }: BookingContext,
+  { agenda, business, live }: BookingContext,
   /** `keepBack`: o voltar da página já aponta para onde deve (o reagendamento volta para o agendamento). */
   { keepBack = false }: { keepBack?: boolean } = {},
 ): void {
@@ -203,7 +214,7 @@ export function mountSchedule(
         renderCalendar();
         // A grade foi recriada: sem isto o foco cai no body e o leitor de tela perde a posição.
         grid.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
-        renderSlots();
+        void renderSlots();
         syncNext();
       });
 
@@ -211,7 +222,23 @@ export function mountSchedule(
     }
   }
 
-  function renderSlots(): void {
+  // Com a API, o pedido do dia mais recente ganha: clicar rápido em dois dias não mistura as respostas.
+  let asked = 0;
+
+  async function freeTimes(day: IsoDate): Promise<string[] | undefined> {
+    if (!live) return slotsFor({ agenda, service, date: day, now });
+    const ticket = ++asked;
+    const query = new URLSearchParams({ servico: selection.services[0]!.id, data: day });
+    try {
+      const response = await fetch(`${live.slots}&${query}`, { headers: { Accept: 'application/json' } });
+      const times = response.ok ? ((await response.json()) as string[]) : [];
+      return ticket === asked ? times : undefined;
+    } catch {
+      return ticket === asked ? [] : undefined;
+    }
+  }
+
+  async function renderSlots(): Promise<void> {
     slotsGrid.replaceChildren();
     slotsRegion.hidden = false;
 
@@ -224,8 +251,10 @@ export function mountSchedule(
     }
 
     slotsDay.textContent = formatShortDate(date);
+    slotsEmpty.hidden = true;
 
-    const times = slotsFor({ agenda, service, date, now });
+    const times = await freeTimes(date);
+    if (!times) return;
     slotsEmpty.hidden = times.length > 0;
 
     for (const slot of times) {
@@ -259,7 +288,7 @@ export function mountSchedule(
   });
 
   renderCalendar();
-  renderSlots();
+  void renderSlots();
   syncNext();
 }
 

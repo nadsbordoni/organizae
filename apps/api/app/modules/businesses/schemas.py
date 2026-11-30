@@ -1,6 +1,6 @@
 import re
 from collections.abc import Iterable
-from datetime import datetime
+from datetime import datetime, time
 from decimal import Decimal
 from typing import Annotated
 
@@ -145,6 +145,16 @@ class PublicPageServiceResponse(BaseModel):
     duration_minutes: int
 
 
+class PublicPageHourResponse(BaseModel):
+    """One opening window, 0 = Monday; the page uses it to know which days to offer."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    weekday: int
+    opens_at: time
+    closes_at: time
+
+
 class PublicPageResponse(BaseModel):
     """Data shown to anyone who opens a published business page."""
 
@@ -158,5 +168,7 @@ class PublicPageResponse(BaseModel):
     whatsapp: str
     instagram: str | None
     address: str | None
+    city: str | None
     service_mode: ServiceMode
     services: list[PublicPageServiceResponse]
+    hours: list[PublicPageHourResponse]

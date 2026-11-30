@@ -16,6 +16,7 @@ export function bookingContext(site: SiteConfig, base = `/${site.slug}/${BOOKING
           services: category.services.filter((service) => !service.hidden),
         })),
     },
+    ...(site.api && { live: { slots: `/api/horarios?negocio=${site.api.businessId}` } }),
     business: {
       name: site.profile.name,
       base,

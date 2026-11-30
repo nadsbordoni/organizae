@@ -5,19 +5,14 @@ import Calendar from '@/components/agenda/Calendar.astro';
 import SlotPicker from '@/components/agenda/SlotPicker.astro';
 import { BOOKING_PATH } from '@/lib/blocks';
 import { whatsappUrl } from '@/lib/links';
-import { bookingPaths } from '@/config';
-import type { SiteConfig } from '@/types/site';
-import type { Agenda } from '@/types/agenda';
+import { publicSite } from '@/lib/public-site';
 
 /** Passo 2 de 3: dia e horário. Sem serviço na query, volta para o passo 1 (`mountSchedule`). */
-export const getStaticPaths = bookingPaths;
+export const prerender = false;
 
-interface Props {
-  site: SiteConfig;
-  agenda: Agenda;
-}
-
-const { site, agenda }: Props = Astro.props;
+const site = await publicSite(Astro.params.slug);
+const agenda = site?.agenda;
+if (!site || !agenda) return new Response(null, { status: 404 });
 
 const base = `/${site.slug}/${BOOKING_PATH}`;
 const whatsappHref = whatsappUrl(

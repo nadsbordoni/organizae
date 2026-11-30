@@ -5,23 +5,18 @@ import Icon from '@/components/Icon.astro';
 import BookingPage from '@/components/agenda/BookingPage.astro';
 import { BOOKING_PATH } from '@/lib/blocks';
 import { whatsappUrl } from '@/lib/links';
-import { bookingPaths } from '@/config';
+import { publicSite } from '@/lib/public-site';
 import type { IconName } from '@/types/blocks';
-import type { SiteConfig } from '@/types/site';
-import type { Agenda } from '@/types/agenda';
 
 /**
- * Conclusão. "Pedido enviado", e NÃO "agendamento confirmado": o fluxo público ainda não grava
- * no banco, nada foi reservado e quem confirma é a pessoa do outro lado. Ver README, "Agendamento".
+ * Conclusão. "Pedido enviado", e NÃO "agendamento confirmado": sem a API nada foi reservado e o
+ * pedido seguiu pelo WhatsApp; com ela, o horário está guardado e espera a confirmação do negócio.
  */
-export const getStaticPaths = bookingPaths;
+export const prerender = false;
 
-interface Props {
-  site: SiteConfig;
-  agenda: Agenda;
-}
-
-const { site, agenda }: Props = Astro.props;
+const site = await publicSite(Astro.params.slug);
+const agenda = site?.agenda;
+if (!site || !agenda) return new Response(null, { status: 404 });
 
 const base = `/${site.slug}/${BOOKING_PATH}`;
 const whatsappHref = whatsappUrl(agenda.request.phone, 'Oi! Acabei de pedir um horário pelo site.');
@@ -46,10 +41,19 @@ const summary: Array<{ icon: IconName; label: string; text: string; slotName: st
       <Icon name="check" size={34} />
     </div>
 
-    <p class="lead">
-      Abri o WhatsApp com os detalhes. Se não abriu, o botão abaixo faz o mesmo.
-      Seu horário fica reservado assim que eu confirmar por lá.
-    </p>
+    {
+      site.api ? (
+        <p class="lead">
+          Seu horário está guardado. {site.profile.name} confirma em breve; se você informou um e-mail, a
+          confirmação chega por lá.
+        </p>
+      ) : (
+        <p class="lead">
+          Abri o WhatsApp com os detalhes. Se não abriu, o botão abaixo faz o mesmo. Seu horário fica reservado
+          assim que eu confirmar por lá.
+        </p>
+      )
+    }
 
     <DetailList items={summary} boxed />
 

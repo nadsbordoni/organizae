@@ -24,6 +24,7 @@ from app.modules.businesses.repository import BusinessRepository
 from app.modules.businesses.schemas import (
     BusinessCreate,
     BusinessUpdate,
+    PublicPageHourResponse,
     PublicPageResponse,
     PublicPageServiceResponse,
 )
@@ -154,10 +155,15 @@ class BusinessService:
             whatsapp=business.whatsapp,
             instagram=business.instagram,
             address=business.address,
+            city=business.city,
             service_mode=business.service_mode,
             services=[
                 PublicPageServiceResponse.model_validate(service)
                 for service in services
+            ],
+            hours=[
+                PublicPageHourResponse.model_validate(hour)
+                for hour in self.repository.list_business_hours(business.id)
             ],
         )
 

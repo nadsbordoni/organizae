@@ -20,7 +20,7 @@ export interface AppointmentResponse {
   created_at: string;
 }
 
-interface BusinessHourResponse {
+export interface BusinessHourResponse {
   /** 0 = segunda, como `date.weekday()` do Python. */
   weekday: number;
   opens_at: string;
@@ -78,7 +78,7 @@ export async function appointmentsBetween(token: string, from: IsoDate, to: IsoD
 }
 
 /** Almoço é cadastrado como duas janelas no mesmo dia; aqui vira expediente com pausa. */
-function toWeekHours(windows: BusinessHourResponse[]): Partial<Record<Weekday, DayHours>> {
+export function toWeekHours(windows: BusinessHourResponse[]): Partial<Record<Weekday, DayHours>> {
   const hours: Partial<Record<Weekday, DayHours>> = {};
   for (let weekday = 0; weekday < 7; weekday++) {
     const day = windows
