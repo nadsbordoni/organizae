@@ -15,8 +15,9 @@ import { firstName, longDateLabel, numericDate, tenantNotConfigured, weekdayName
 import { panelSite } from '@/lib/business';
 
 /**
- * Assistente (quadro 17). PROTÓTIPO: a conversa de abertura e as respostas às perguntas sugeridas saem
- * dos dados de exemplo, montadas aqui; com a API, cada pergunta vai para `POST /assistant/chat`.
+ * Assistente (quadro 17). A conversa de abertura e as respostas às perguntas sugeridas são montadas
+ * aqui, com os números do negócio (os de exemplo, sem a API). Com a API, a pergunta livre vai para
+ * `POST /assistant/chat` por `/api/assistente`; sem ela, recebe a resposta padrão.
  * Ação sensível (campanha, publicação) só sai com a aprovação da dona do negócio.
  */
 export const prerender = false;
@@ -191,7 +192,7 @@ const FALLBACK =
     </aside>
   </div>
 
-  <script type="application/json" id="respostas" set:html={JSON.stringify({ answers: ANSWERS, fallback: FALLBACK, owner }).replace(/</g, '\\u003c')} is:inline />
+  <script type="application/json" id="respostas" set:html={JSON.stringify({ answers: ANSWERS, fallback: FALLBACK, owner, live: user.sessionId === 'api' }).replace(/</g, '\\u003c')} is:inline />
 </PanelLayout>
 
 <script>
@@ -200,6 +201,24 @@ const FALLBACK =
     answers: Record<string, Answer>;
     fallback: string;
     owner: string;
+    live: boolean;
+  };
+  // A mesma conversa entre uma pergunta e outra, para o assistente lembrar do contexto.
+  let conversation: string | undefined;
+
+  const askApi = async (question: string): Promise<string> => {
+    try {
+      const response = await fetch('/api/assistente', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: question, conversation }),
+      });
+      const result = (await response.json()) as { text?: string; conversation?: string | null; error?: string };
+      if (result.conversation) conversation = result.conversation;
+      return result.text ?? result.error ?? data.fallback;
+    } catch {
+      return data.fallback;
+    }
   };
   const log = document.querySelector<HTMLOListElement>('[data-log]');
   const form = document.querySelector<HTMLFormElement>('[data-composer]');
@@ -223,10 +242,10 @@ const FALLBACK =
   const ask = (question: string) => {
     bubble('user', question);
     const reply = bubble('bot', 'Analisando…');
-    window.setTimeout(() => {
-      const answer = data.answers[question];
+    const answer = data.answers[question];
+    const show = (content: string) => {
       const text = document.createElement('p');
-      text.textContent = answer?.text ?? data.fallback;
+      text.textContent = content;
       reply.replaceChildren(text);
       if (answer?.action) {
         const link = document.createElement('a');
@@ -235,7 +254,10 @@ const FALLBACK =
         link.textContent = answer.action.label;
         reply.append(link);
       }
-    }, 700);
+    };
+    // As sugeridas já têm resposta montada com os números; a pergunta livre vai para a IA.
+    if (!answer && data.live) void askApi(question).then(show);
+    else window.setTimeout(() => show(answer?.text ?? data.fallback), 700);
   };
 
   for (const button of document.querySelectorAll<HTMLButtonElement>('[data-ask]')) {
