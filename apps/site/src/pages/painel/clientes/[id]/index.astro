@@ -59,8 +59,12 @@ const business = site.profile.name;
 <PanelLayout site={site} user={user} current="clientes" title={client.name}>
   <PanelHeading eyebrow="Clientes · Perfil" title={client.name} intro={`Um olhar completo sobre a relação com ${business}.`}>
     <ActionButton label="Editar cadastro" variant="secondary" href={`/painel/clientes/${client.id}/editar`} full={false} />
-    {/* PROTÓTIPO: sem ação até o agendamento pelo painel existir. */}
-    <ActionButton label="Novo agendamento" full={false} />
+    {/* Sem a API, o agendamento pelo painel não existe: o botão fica sem ação. */}
+    <ActionButton
+      label="Novo agendamento"
+      href={user.sessionId === 'api' ? `/painel/agenda/novo?cliente=${client.id}` : undefined}
+      full={false}
+    />
   </PanelHeading>
 
   {

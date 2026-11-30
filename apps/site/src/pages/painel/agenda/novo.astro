@@ -1,0 +1,328 @@
+---
+import PanelLayout from '@/layouts/PanelLayout.astro';
+import ActionButton from '@/components/ActionButton.astro';
+import FormAlert from '@/components/FormAlert.astro';
+import TextField from '@/components/TextField.astro';
+import PanelHeading from '@/components/painel/PanelHeading.astro';
+import { addDays, formatDuration, formatLongDate, isIsoDate, nowInBusinessTime } from '@/lib/agenda';
+import { panelSite } from '@/lib/business';
+import { catalogServices } from '@/lib/catalog';
+import { saveClient } from '@/lib/clients-api';
+import { failureMessage, readForm } from '@/lib/form-post';
+import { formatPhone, tenantNotConfigured } from '@/lib/painel';
+import { panelData } from '@/lib/panel-data';
+import { bookFromPanel, freeSlots } from '@/lib/public-booking';
+
+/**
+ * Novo agendamento pelo painel: a dona escolhe serviço, profissional, dia e um dos horários livres
+ * (os mesmos da página pública) e a cliente, da carteira ou nova. Serviço, profissional e dia ficam
+ * na URL: trocar um deles recarrega os horários. Só com a API; sem ela, o botão não leva até aqui.
+ */
+export const prerender = false;
+
+const user = Astro.locals.user;
+const site = await panelSite(Astro.locals);
+if (!site) return tenantNotConfigured(user.tenantSlug);
+const token = Astro.locals.token;
+const businessId = user.businessId;
+if (!token || user.sessionId !== 'api' || !businessId) return Astro.redirect('/painel/agenda', 303);
+
+const timezone = site.agenda?.timezone ?? 'America/Sao_Paulo';
+const hoje = nowInBusinessTime(timezone).date;
+const params = Astro.url.searchParams;
+const dados = panelData(Astro.locals);
+const [professionals, clients] = await Promise.all([dados.professionals(), dados.clients()]);
+
+const services = catalogServices(site.agenda)
+  .map(({ service }) => service)
+  .filter((service) => !service.hidden);
+const service = services.find((s) => s.id === params.get('servico')) ?? services[0];
+const team = professionals.filter((p) => p.is_active && service && p.service_ids.includes(service.id));
+const professional = team.find((p) => p.id === params.get('profissional'));
+const requested = params.get('data') ?? '';
+const date = isIsoDate(requested) && requested >= hoje ? requested : hoje;
+const chosenClient = params.get('cliente') ?? '';
+
+const values = { cliente: chosenClient, nome: '', telefone: '', email: '', observacoes: '', hora: '' };
+let error: string | undefined;
+
+if (service && Astro.request.method === 'POST') {
+  const field = await readForm(Astro.request);
+  Object.assign(values, {
+    cliente: field('cliente'),
+    nome: field('nome'),
+    telefone: field('telefone'),
+    email: field('email'),
+    observacoes: field('observacoes'),
+    hora: field('hora'),
+  });
+  const existing = clients.find((c) => c.id === values.cliente);
+  const customer = existing
+    ? { name: existing.name, phone: existing.phone, email: existing.email ?? '', notes: values.observacoes }
+    : { name: values.nome, phone: values.telefone.replace(/\D/g, ''), email: values.email, notes: values.observacoes };
+
+  if (!values.hora) {
+    error = 'Escolha um horário.';
+  } else if (customer.phone.length < 10 || customer.phone.length > 13) {
+    error = 'Confira o WhatsApp da cliente, com DDD.';
+  } else {
+    try {
+      await bookFromPanel(token, businessId, { serviceId: service.id, professionalId: professional?.id, date, time: values.hora }, customer);
+      // Cliente nova entra na carteira. O horário já está marcado: se isso falhar (ex.: 409, o telefone
+      // já é de alguém da carteira), a marcação vale do mesmo jeito e a falha só fica no log.
+      if (!existing) {
+        const input = { name: customer.name, phone: customer.phone, email: customer.email, notes: '', birthDate: '', referral: '', whatsappOptIn: false };
+        await saveClient(token, input).catch((failure: unknown) => console.error('Falha ao pôr a cliente na carteira', failure));
+      }
+      return Astro.redirect(`/painel/agenda?d=${date}&atendimento=agendado`, 303);
+    } catch (failure) {
+      error = failureMessage(failure, {
+        conflict: 'Esse horário acabou de ser ocupado. Escolha outro.',
+        customer_name: 'Digite o nome completo da cliente.',
+        customer_phone: 'Confira o WhatsApp da cliente, com DDD.',
+        customer_email: 'Confira o e-mail da cliente.',
+        invalid: 'Não foi possível marcar esse horário. Escolha outro.',
+      });
+    }
+  }
+}
+
+const slots = service ? await freeSlots(businessId, service.id, date, professional?.id) : [];
+const clientOptions = [
+  { value: '', label: 'Nova cliente' },
+  ...clients.map((c) => ({ value: c.id, label: `${c.name} · ${formatPhone(c.phone)}` })),
+];
+---
+
+<PanelLayout site={site} user={user} current="agenda" title="Novo agendamento">
+  <PanelHeading
+    eyebrow="Agenda · Novo agendamento"
+    title="Novo agendamento"
+    intro="Os horários livres são os mesmos que a cliente vê na página de agendamento."
+  />
+
+  {error && <FormAlert message={error} />}
+
+  {
+    services.length === 0 ? (
+      <p class="empty">
+        Cadastre um serviço antes de marcar. <a href="/painel/servicos/novo">Novo serviço</a>
+      </p>
+    ) : (
+      <div class="layout">
+        <form class="card" method="get" data-pick>
+          <h2 class="card__title">Atendimento</h2>
+          {chosenClient && <input type="hidden" name="cliente" value={chosenClient} />}
+          <TextField
+            id="servico"
+            label="Serviço"
+            options={services.map((s) => ({ value: s.id, label: `${s.name} · ${formatDuration(s.durationMinutes)}` }))}
+            value={service?.id}
+            data-autosubmit=""
+          />
+          {team.length > 1 && (
+            <TextField
+              id="profissional"
+              label="Profissional"
+              options={[{ value: '', label: 'Quem estiver livre' }, ...team.map((p) => ({ value: p.id, label: p.name }))]}
+              value={professional?.id ?? ''}
+              data-autosubmit=""
+            />
+          )}
+          <label class="date">
+            <span class="date__label">Dia</span>
+            <input class="date__input" type="date" name="data" value={date} min={hoje} max={addDays(hoje, 90)} data-date />
+          </label>
+          <noscript>
+            <ActionButton label="Ver horários" variant="secondary" type="submit" full={false} />
+          </noscript>
+        </form>
+
+        <form class="card" method="post">
+          <h2 class="card__title">Horário · {formatLongDate(date)}</h2>
+          {team.length === 0 ? (
+            <p class="muted">
+              Ninguém da equipe faz este serviço. <a href="/painel/configuracoes/equipe">Associe em Equipe</a>.
+            </p>
+          ) : slots.length ? (
+            <fieldset class="slots">
+              <legend class="sr-only">Horários livres</legend>
+              {slots.map((slot) => (
+                <label class="slot">
+                  <input type="radio" name="hora" value={slot.time} checked={values.hora === slot.time} required />
+                  <span>{slot.time}</span>
+                </label>
+              ))}
+            </fieldset>
+          ) : (
+            <p class="muted">Sem horário livre nesse dia. Escolha outro dia ao lado.</p>
+          )}
+
+          <h2 class="card__title">Cliente</h2>
+          <TextField id="cliente" label="Cliente" options={clientOptions} value={values.cliente} data-client-pick="" />
+          <div class="new" data-new-client hidden={Boolean(values.cliente)}>
+            <TextField id="nome" label="Nome completo" autocomplete="off" maxlength={120} value={values.nome} />
+            <TextField
+              id="telefone"
+              label="WhatsApp"
+              type="tel"
+              autocomplete="off"
+              placeholder="(00) 00000-0000"
+              pattern="[0-9\(\)+ \-]{10,20}"
+              title="Só números, com DDD. Ex.: (81) 99999-9999"
+              value={values.telefone}
+            />
+            <TextField
+              id="email"
+              label="E-mail"
+              type="email"
+              autocomplete="off"
+              hint="Para ela receber a confirmação e o lembrete."
+              value={values.email}
+              optional
+            />
+          </div>
+          <TextField id="observacoes" label="Observações" rows={3} maxlength={400} value={values.observacoes} optional />
+
+          <div class="actions">
+            <ActionButton label="Agendar" type="submit" disabled={!slots.length} />
+            <ActionButton label="Cancelar" variant="secondary" href="/painel/agenda" />
+          </div>
+        </form>
+      </div>
+    )
+  }
+</PanelLayout>
+
+<script>
+  import { wireAutoSubmit } from '@/lib/filters';
+
+  wireAutoSubmit();
+  const pick = document.querySelector<HTMLFormElement>('[data-pick]');
+  document.querySelector<HTMLInputElement>('[data-date]')?.addEventListener('change', () => pick?.requestSubmit());
+
+  // Cliente da carteira já tem nome e telefone; só a nova pede os campos, que aí ficam obrigatórios.
+  const client = document.querySelector<HTMLSelectElement>('[data-client-pick]');
+  const fields = document.querySelector<HTMLElement>('[data-new-client]');
+  const sync = () => {
+    const creating = !client?.value;
+    if (fields) fields.hidden = !creating;
+    for (const id of ['nome', 'telefone']) {
+      const input = document.getElementById(id) as HTMLInputElement | null;
+      if (input) input.required = creating;
+    }
+  };
+  client?.addEventListener('change', sync);
+  sync();
+</script>
+
+<style>
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr);
+    align-items: stretch;
+    gap: 24px;
+    margin-top: 32px;
+  }
+
+  .card {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+    padding: 28px;
+    border-radius: var(--site-radius-card);
+    border: 1px solid var(--site-color-border);
+    background: var(--site-color-surface);
+  }
+
+  .card__title {
+    font-size: 1.0625rem;
+    font-weight: 600;
+  }
+
+  .date {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .date__label {
+    font-size: 0.875rem;
+    font-weight: 600;
+  }
+
+  .date__input {
+    min-height: 48px;
+    padding: 0 14px;
+    border-radius: var(--site-radius-field);
+    border: 1px solid var(--site-color-border-strong);
+    background: var(--site-color-surface);
+    color: var(--site-color-text);
+    font: inherit;
+  }
+
+  .slots {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+    gap: 10px;
+    border: 0;
+  }
+
+  .slot input {
+    position: absolute;
+    opacity: 0;
+  }
+
+  .slot span {
+    display: grid;
+    place-items: center;
+    min-height: 44px;
+    border-radius: 999px;
+    border: 1px solid var(--site-color-border-strong);
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .slot input:checked + span {
+    border-color: var(--site-color-text);
+    background: var(--site-color-text);
+    color: var(--site-color-surface);
+  }
+
+  .slot input:focus-visible + span,
+  .date__input:focus-visible {
+    outline: 3px solid var(--site-color-brand-deep);
+    outline-offset: 2px;
+  }
+
+  .new {
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .muted,
+  .empty {
+    color: var(--site-color-text-muted);
+    font-size: 0.9375rem;
+  }
+
+  .empty {
+    margin-top: 32px;
+  }
+
+  .actions {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 20px;
+    border-top: 1px solid var(--site-color-border);
+  }
+
+  @media (max-width: 899px) {
+    .layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

@@ -144,6 +144,18 @@ def list_appointments(
 
 
 @router.post(
+    "/appointments",
+    response_model=AppointmentResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def book_from_panel(
+    booking: OnlineBookingRequest, business_id: CurrentBusinessId, service: ServiceDep
+) -> Appointment:
+    """The owner books for a customer: same free-slot rules as the public page."""
+    return service.book_panel(booking, business_id=business_id)
+
+
+@router.post(
     "/appointments/blocks",
     response_model=AppointmentResponse,
     status_code=status.HTTP_201_CREATED,

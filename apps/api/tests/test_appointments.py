@@ -538,3 +538,47 @@ def test_delete_block_route(api_client: tuple[TestClient, Mock]) -> None:
         block_id, business_id=business_id
     )
     assert missing.status_code == 404
+
+
+def test_owner_books_from_the_panel(api_client: tuple[TestClient, Mock]) -> None:
+    client, appointment_service = api_client
+    payload = {
+        "service_id": str(service_id),
+        "professional_id": str(professional_id),
+        "starts_at": at(9).isoformat(),
+        "customer_name": "Maria Silva",
+        "customer_phone": "(81) 98757-0102",
+    }
+    assert client.post("/api/v1/appointments", json=payload).status_code == 401
+
+    appointment_service.book_panel.return_value = Appointment(
+        id=uuid4(),
+        business_id=business_id,
+        professional_id=professional_id,
+        service_id=service_id,
+        customer_name="Maria Silva",
+        customer_phone="81987570102",
+        starts_at=at(9),
+        ends_at=at(9, 30),
+        status=AppointmentStatus.PENDING,
+        source=AppointmentSource.PANEL,
+        created_at=at(8),
+    )
+    app.dependency_overrides[get_current_business_id] = lambda: business_id
+    try:
+        response = client.post("/api/v1/appointments", json=payload)
+        appointment_service.book_panel.side_effect = AppointmentConflictError(
+            "This time is no longer available"
+        )
+        taken = client.post("/api/v1/appointments", json=payload)
+    finally:
+        app.dependency_overrides.pop(get_current_business_id)
+
+    assert response.status_code == 201
+    assert response.json()["source"] == "PANEL"
+    booking = appointment_service.book_panel.call_args.args[0]
+    assert booking.customer_phone == "81987570102"
+    assert appointment_service.book_panel.call_args.kwargs == {
+        "business_id": business_id
+    }
+    assert taken.status_code == 409

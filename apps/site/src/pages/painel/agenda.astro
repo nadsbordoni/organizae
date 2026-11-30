@@ -103,6 +103,7 @@ const agendaDe = (data: string) => `/painel/agenda?d=${data}`;
 // Volta de `/api/agendamento`: o que aconteceu com o atendimento que a pessoa abriu.
 const AVISOS = {
   confirmado: { tone: 'success', title: 'Atendimento confirmado', text: 'A cliente recebe a confirmação por e-mail, quando informou um.' },
+  agendado: { tone: 'success', title: 'Atendimento marcado', text: 'Já entra confirmado, e a cliente recebe a confirmação por e-mail, quando tem um.' },
   cancelado: { tone: 'info', title: 'Atendimento cancelado', text: 'O horário voltou a ficar livre na agenda.' },
   erro: { tone: 'attention', title: 'Não foi possível mudar o atendimento', text: 'Tente de novo em instantes.' },
 } as const;
@@ -117,7 +118,13 @@ const aviso = AVISOS[Astro.url.searchParams.get('atendimento') as keyof typeof A
   >
     <ActionButton label="Hoje" variant="secondary" href="/painel/agenda" full={false} />
     {/* PROTÓTIPO: ainda não marca nada. */}
-    <ActionButton label="Novo agendamento" icon="plus" iconPosition="end" full={false} />
+    <ActionButton
+      label="Novo agendamento"
+      icon="plus"
+      iconPosition="end"
+      href={token ? `/painel/agenda/novo?data=${dia}` : undefined}
+      full={false}
+    />
   </PanelHeading>
 
   <nav class="weeknav" aria-label="Escolher a semana">
