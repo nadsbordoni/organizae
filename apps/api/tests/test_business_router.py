@@ -92,6 +92,7 @@ def test_create_business(api_client: tuple[TestClient, Mock]) -> None:
         "slug": None,
         "is_published": False,
         "published_at": None,
+        "logo_updated_at": None,
     }
     service.create_for_user.assert_called_once_with(
         BusinessCreate(**payload), user_id=current_user_id

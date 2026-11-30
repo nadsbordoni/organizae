@@ -3,13 +3,13 @@ import SetupLayout from '@/layouts/SetupLayout.astro';
 import LogoPicker from '@/components/LogoPicker.astro';
 import TextField from '@/components/TextField.astro';
 import { api } from '@/lib/api';
-import { categoryOptions, currentBusiness } from '@/lib/business';
+import { categoryOptions, currentBusiness, logoAvatar, uploadLogo } from '@/lib/business';
 import { failureMessage, readForm } from '@/lib/form-post';
 import { SETUP_STEPS } from '@/lib/setup';
 
 /**
- * Configuração, passo 1. Com a API: `PATCH /api/v1/businesses/{id}` com nome, categoria e descrição.
- * O logo ainda não é guardado: o back não recebe arquivo.
+ * Configuração, passo 1. Com a API: `PATCH /api/v1/businesses/{id}` com nome, categoria e descrição,
+ * e o logo escolhido em `PUT /businesses/{id}/logo`.
  */
 export const prerender = false;
 
@@ -31,12 +31,16 @@ if (business && Astro.request.method === 'POST') {
       token: Astro.locals.token,
       body: { name: values.negocio, category_id: Number(values.categoria), description: values.descricao || null },
     });
+    const logo = field.file('logo');
+    if (logo) await uploadLogo(Astro.locals.token!, business.id, logo);
     return Astro.redirect(SETUP_STEPS[1]!.href, 303);
   } catch (failure) {
     error = failureMessage(failure, {
       name: 'Confira o nome público.',
       category_id: 'Escolha um segmento.',
       description: 'Confira a descrição.',
+      logo: 'O logo precisa ser uma imagem PNG, JPG ou WebP.',
+      logo_size: 'O logo passa de 5 MB. Escolha um arquivo menor.',
     });
   }
 }
@@ -48,8 +52,9 @@ if (business && Astro.request.method === 'POST') {
   intro="Escolha as informações que seus clientes verão primeiro."
   saves={Boolean(business)}
   error={error}
+  multipart
 >
-  <LogoPicker nameInput="negocio" name={values.negocio || undefined} />
+  <LogoPicker nameInput="negocio" name={values.negocio || undefined} src={business && logoAvatar(business)?.src} />
 
   <div class="setup-row">
     <TextField

@@ -38,7 +38,7 @@ O navegador nunca fala com a API: o servidor do Astro faz as chamadas (`src/lib/
 O que já vem da API:
 
 - **Conta e negócio:** login, sair, criar acesso e "Sobre o negócio".
-- **Configuração inicial:** identidade, contato (com onde o negócio atende), horários, serviços e publicar a página. Os serviços salvos cadastram a dona como profissional, porque o agendamento online sempre reserva com alguém.
+- **Configuração inicial:** identidade (com o logo, guardado no banco já reduzido), contato (com onde o negócio atende), horários, serviços e publicar a página. Os serviços salvos cadastram a dona como profissional, porque o agendamento online sempre reserva com alguém.
 - **Painel:** Visão geral, Agenda (confirmar e cancelar atendimento), Notificações, Clientes, Serviços, Equipe (com férias e folgas), Financeiro (lançar, editar, pagar e ler comprovante pela IA), Relatórios e o assistente.
 - **Página pública e agendamento online:** `/{slug}` mostra a página publicada no painel, os horários livres vêm da API e a reserva é gravada. A API reserva um serviço por vez.
 
@@ -47,7 +47,7 @@ Cada parte lê e grava pelo servidor (`src/lib/*-api.ts`, `src/lib/panel-data.ts
 ## O que ainda é provisório
 
 - **Ainda nos dados de exemplo, mesmo com a API:** a área da cliente (meus agendamentos, cancelar e reagendar), que precisa de um acesso próprio da cliente, e a recuperação de senha.
-- **Sem lugar no back:** regras de agendamento (passo 5), logo, e-mail comercial, e-mail de acesso da profissional, "Em breve" no serviço (vira rascunho), forma de pagamento e competência do lançamento avulso.
+- **Sem lugar no back:** regras de agendamento (passo 5), e-mail comercial, e-mail de acesso da profissional, "Em breve" no serviço (vira rascunho), forma de pagamento e competência do lançamento avulso.
 - **Busca, "Novo agendamento" no painel e o envio de campanhas** aparecem como no protótipo, mas ainda não fazem nada.
 - **Sem a API, o agendamento público não reserva:** o pedido sai por WhatsApp, e o número no `_exemplo.ts` é fictício.
 - **Em produção**, com domínio próprio, falta configurar `security.allowedDomains` no `astro.config.mjs`: sem isso, o Astro recusa os formulários enviados de um endereço diferente de `localhost`.

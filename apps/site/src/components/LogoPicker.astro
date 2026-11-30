@@ -3,30 +3,33 @@ import BusinessMark from './BusinessMark.astro';
 
 /**
  * Logo do negócio com prévia. Sem logo, mostra as iniciais do campo de nome indicado em `nameInput`.
- * PROTÓTIPO: o arquivo não sobe para lugar nenhum; com a API, vira o `logo_url` do negócio.
+ * Sem a API, o arquivo não sobe para lugar nenhum; com ela, o formulário vai como multipart e a
+ * página o envia (`uploadLogo`). SVG fica de fora: pode carregar script.
  */
 interface Props {
   /** Id do campo de nome que alimenta as iniciais. */
   nameInput: string;
   /** Nome inicial das iniciais, antes de qualquer digitação. */
   name?: string;
+  /** O logo já salvo. */
+  src?: string;
 }
 
-const { nameInput, name = 'Seu negócio' } = Astro.props;
+const { nameInput, name = 'Seu negócio', src } = Astro.props;
 ---
 
-<div class="logo" data-logo data-name-input={nameInput}>
+<div class="logo" data-logo data-name-input={nameInput} data-logo-src={src}>
   <BusinessMark profile={{ name }} size={80} />
   <div class="logo__text">
     <strong>Logo do negócio</strong>
-    <small id={`${nameInput}-logo-regra`}>PNG, JPG ou SVG. Máximo de 5 MB.</small>
+    <small id={`${nameInput}-logo-regra`}>PNG, JPG ou WebP. Máximo de 5 MB.</small>
     <label class="logo__pick">
       Escolher arquivo
       <input
         class="sr-only"
         type="file"
         name="logo"
-        accept="image/png,image/jpeg,image/svg+xml"
+        accept="image/png,image/jpeg,image/webp"
         aria-describedby={`${nameInput}-logo-regra`}
         data-logo-input
       />
@@ -49,6 +52,10 @@ const { nameInput, name = 'Seu negócio' } = Astro.props;
     const showInitials = () => {
       if (mark && !mark.style.backgroundImage) mark.textContent = initials(name?.value.trim() || 'Seu negócio');
     };
+    if (mark && root.dataset.logoSrc) {
+      mark.style.backgroundImage = `url(${root.dataset.logoSrc})`;
+      mark.textContent = '';
+    }
     name?.addEventListener('input', showInitials);
     showInitials();
 

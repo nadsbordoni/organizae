@@ -8,6 +8,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -69,6 +70,14 @@ class Business(Base):
         Boolean, default=False, server_default=text("false"), nullable=False
     )
     published_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # WebP already resized (see logo.py). Deferred: only the logo route reads the bytes.
+    logo: Mapped[bytes | None] = mapped_column(
+        LargeBinary, nullable=True, deferred=True
+    )
+    # Also the cache key of the image: a new upload gets a new URL.
+    logo_updated_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
 

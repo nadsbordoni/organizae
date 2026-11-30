@@ -1,7 +1,16 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Path, Query, Request, Response, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    Path,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+    status,
+)
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
@@ -19,7 +28,10 @@ from app.modules.businesses.exceptions import (
     BusinessNotFoundError,
     BusinessNotPublishableError,
     InvalidBusinessPaginationError,
+    InvalidLogoError,
+    LogoTooLargeError,
 )
+from app.modules.businesses.logo import MAX_LOGO_BYTES
 from app.modules.businesses.models import Business
 from app.modules.businesses.schemas import (
     BusinessCreate,
@@ -34,6 +46,8 @@ from app.modules.users.models import User
 router = APIRouter(prefix="/businesses", tags=["Businesses"])
 # Published business pages, no authentication.
 public_router = APIRouter(prefix="/public/pages", tags=["Public pages"])
+# The logo, also shown in the panel before the page is published; no authentication.
+public_logo_router = APIRouter(prefix="/public/businesses", tags=["Public pages"])
 
 
 def get_business_service(
@@ -54,6 +68,8 @@ async def business_error_handler(request: Request, exc: BusinessError) -> JSONRe
         BusinessConflictError: status.HTTP_409_CONFLICT,
         InvalidBusinessPaginationError: status.HTTP_422_UNPROCESSABLE_CONTENT,
         BusinessNotPublishableError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+        InvalidLogoError: status.HTTP_422_UNPROCESSABLE_CONTENT,
+        LogoTooLargeError: status.HTTP_413_CONTENT_TOO_LARGE,
     }
     status_code = status_codes.get(type(exc), status.HTTP_500_INTERNAL_SERVER_ERROR)
     detail = str(exc) if status_code != 500 else "Internal server error"
@@ -119,3 +135,40 @@ def delete_business(
 ) -> Response:
     service.delete(business_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.put("/{business_id}/logo", response_model=BusinessResponse)
+async def upload_business_logo(
+    business_id: Annotated[UUID, Depends(get_owned_business_id)],
+    file: UploadFile,
+    service: Annotated[BusinessService, Depends(get_business_service)],
+) -> Business:
+    # One byte past the limit is enough to know the file is too big.
+    data = await file.read(MAX_LOGO_BYTES + 1)
+    return service.set_logo(business_id, data)
+
+
+@router.delete("/{business_id}/logo", status_code=status.HTTP_204_NO_CONTENT)
+def delete_business_logo(
+    business_id: Annotated[UUID, Depends(get_owned_business_id)],
+    service: Annotated[BusinessService, Depends(get_business_service)],
+) -> Response:
+    service.remove_logo(business_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@public_logo_router.get(
+    "/{business_id}/logo",
+    response_class=Response,
+    responses={200: {"content": {"image/webp": {}}}},
+)
+def get_business_logo(
+    business_id: UUID,
+    service: Annotated[BusinessService, Depends(get_business_service)],
+) -> Response:
+    # The URL changes with each upload (?v=), so the image can be cached for a long time.
+    return Response(
+        content=service.get_logo(business_id),
+        media_type="image/webp",
+        headers={"Cache-Control": "public, max-age=604800"},
+    )

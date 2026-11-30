@@ -26,9 +26,11 @@ interface Props {
   saves?: boolean;
   /** Por que o envio não foi gravado. */
   error?: string;
+  /** O passo manda arquivo (o logo). */
+  multipart?: boolean;
 }
 
-const { step, title, intro, nextLabel = 'Continuar', nextIcon, saves = false, error } = Astro.props;
+const { step, title, intro, nextLabel = 'Continuar', nextIcon, saves = false, error, multipart = false } = Astro.props;
 
 const previous = SETUP_STEPS[step - 2];
 const back = previous?.href ?? '/painel/cadastro/pronto';
@@ -57,6 +59,7 @@ const seo = {
         class="setup__form"
         method="post"
         action={saves ? SETUP_STEPS[step - 1]!.href : next}
+        enctype={saves && multipart ? 'multipart/form-data' : undefined}
         data-prototype={saves ? undefined : ''}
       >
         <slot />

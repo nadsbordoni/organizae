@@ -6,12 +6,17 @@ const isUnreachable = (error: unknown) =>
 
 /**
  * Lê o formulário enviado: `field(nome)` vem sem espaços nas pontas e vazio quando não veio.
- * `field.raw(nome)` vem como foi digitado, para a senha.
+ * `field.raw(nome)` vem como foi digitado, para a senha; `field.file(nome)`, o arquivo escolhido.
  */
 export async function readForm(request: Request) {
   const data = await request.formData();
   const raw = (name: string) => String(data.get(name) ?? '');
-  return Object.assign((name: string) => raw(name).trim(), { raw });
+  // Campo de arquivo sem arquivo escolhido chega como um `File` vazio.
+  const file = (name: string) => {
+    const value = data.get(name);
+    return value instanceof File && value.size > 0 ? value : undefined;
+  };
+  return Object.assign((name: string) => raw(name).trim(), { raw, file });
 }
 
 /**

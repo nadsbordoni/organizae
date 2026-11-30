@@ -29,6 +29,14 @@ function rejectedFields(detail: unknown): string[] {
   });
 }
 
+/** Arquivo da API (o logo), repassado ao navegador como veio. `undefined` quando não existe. */
+export async function apiFile(path: string): Promise<Response | undefined> {
+  const root = base();
+  if (!root) return undefined;
+  const response = await fetch(`${root}/api/v1${path}`, { signal: AbortSignal.timeout(10_000) });
+  return response.ok ? response : undefined;
+}
+
 interface Options {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   token?: string;

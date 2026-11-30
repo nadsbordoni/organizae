@@ -19,6 +19,7 @@ from app.modules.businesses.exceptions import (
     BusinessNotPublishableError,
     InvalidBusinessPaginationError,
 )
+from app.modules.businesses.logo import prepare_logo
 from app.modules.businesses.models import Business
 from app.modules.businesses.repository import BusinessRepository
 from app.modules.businesses.schemas import (
@@ -139,6 +140,29 @@ class BusinessService:
             self.session.refresh(business)
         return business
 
+    def set_logo(self, business_id: UUID, data: bytes) -> Business:
+        logo = prepare_logo(data)
+        with self._transaction():
+            business = self.get_by_id(business_id)
+            business = self.repository.set_logo(
+                business, logo, updated_at=datetime.now(UTC)
+            )
+            self.session.commit()
+            self.session.refresh(business)
+        return business
+
+    def remove_logo(self, business_id: UUID) -> None:
+        with self._transaction():
+            business = self.get_by_id(business_id)
+            self.repository.set_logo(business, None, updated_at=None)
+            self.session.commit()
+
+    def get_logo(self, business_id: UUID) -> bytes:
+        business = self.repository.get_by_id(business_id)
+        if business is None or business.logo is None:
+            raise BusinessNotFoundError("Logo not found")
+        return business.logo
+
     def get_public_page(self, slug: str) -> PublicPageResponse:
         business = self.repository.get_published_by_slug(slug)
         if business is None:
@@ -165,6 +189,7 @@ class BusinessService:
                 PublicPageHourResponse.model_validate(hour)
                 for hour in self.repository.list_business_hours(business.id)
             ],
+            logo_updated_at=business.logo_updated_at,
         )
 
     def _missing_fields_to_publish(self, business: Business) -> list[str]:

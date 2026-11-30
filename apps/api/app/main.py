@@ -17,6 +17,7 @@ from app.modules.business_categories.route import router as business_categories_
 from app.modules.businesses.exceptions import BusinessError
 from app.modules.businesses.router import (
     business_error_handler,
+    public_logo_router,
 )
 from app.modules.businesses.router import (
     public_router as public_pages_router,
@@ -78,6 +79,7 @@ app = FastAPI(
 guarded = [Depends(require_write_access)]
 app.include_router(businesses_router, prefix="/api/v1", dependencies=guarded)
 app.include_router(public_pages_router, prefix="/api/v1")
+app.include_router(public_logo_router, prefix="/api/v1")
 
 app.include_router(business_categories_router, prefix="/api/v1")
 app.include_router(services_router, prefix="/api/v1", dependencies=guarded)

@@ -72,6 +72,14 @@ class BusinessRepository:
         )
         return list(self.session.scalars(statement).all())
 
+    def set_logo(
+        self, business: Business, logo: bytes | None, *, updated_at: datetime | None
+    ) -> Business:
+        business.logo = logo
+        business.logo_updated_at = updated_at
+        self.session.flush()
+        return business
+
     def list_business_hours(self, business_id: UUID) -> list[BusinessHour]:
         statement = (
             select(BusinessHour)

@@ -3,7 +3,7 @@ import { assertValidAgenda, formatPrice } from './agenda';
 import { ApiError, api, apiEnabled } from './api';
 import { toWeekHours } from './appointments';
 import type { BusinessHourResponse } from './appointments';
-import { whatsappLink } from './business';
+import { logoAvatar, whatsappLink } from './business';
 import { baseTheme } from '@/themes/base';
 import type { Block } from '@/types/blocks';
 import type { SiteConfig } from '@/types/site';
@@ -24,6 +24,7 @@ interface PublicPageResponse {
   city: string | null;
   services: Array<{ id: string; name: string; description: string | null; price: string; duration_minutes: number }>;
   hours: BusinessHourResponse[];
+  logo_updated_at: string | null;
 }
 
 const SLUG = /^[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -53,7 +54,11 @@ function toSite(page: PublicPageResponse): SiteConfig {
   return {
     slug: page.slug,
     theme: baseTheme,
-    profile: { name: page.name, ...(page.description ? { headline: page.description } : {}) },
+    profile: {
+      name: page.name,
+      ...(page.description ? { headline: page.description } : {}),
+      ...(logoAvatar(page) ? { avatar: logoAvatar(page)! } : {}),
+    },
     seo: { title: page.name, ...(page.description ? { description: page.description } : {}) },
     blocks,
     api: { businessId: page.id },

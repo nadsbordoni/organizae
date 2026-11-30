@@ -1,5 +1,5 @@
 import { getSite } from '@/config';
-import { api, apiEnabled } from './api';
+import { ApiError, api, apiEnabled } from './api';
 import { businessAgenda } from './appointments';
 import { BUSINESS_SEGMENTS } from './painel';
 import { businessCategories } from './signup';
@@ -30,9 +30,32 @@ export interface BusinessRow {
   tax_id: string | null;
   slug: string | null;
   is_published: boolean;
+  /** Muda a cada logo enviado: é a versão na URL da imagem. */
+  logo_updated_at: string | null;
 }
 
 export const onlyDigits = (value: string) => value.replace(/\D/g, '');
+
+/** O logo pelo próprio site (`/logo/{id}`), com a versão para o navegador não mostrar o antigo. */
+export function logoAvatar(business: { id: string; name: string; logo_updated_at: string | null }) {
+  if (!business.logo_updated_at) return undefined;
+  return { src: `/logo/${business.id}?v=${encodeURIComponent(business.logo_updated_at)}`, alt: `Logo de ${business.name}` };
+}
+
+/** Envia o logo escolhido no formulário (`PUT /businesses/{id}/logo`); a API confere e reduz a imagem. */
+export async function uploadLogo(token: string, businessId: string, file: File): Promise<void> {
+  const form = new FormData();
+  form.append('file', file, file.name);
+  try {
+    await api(`/businesses/${businessId}/logo`, { method: 'PUT', token, form, timeout: 30_000 });
+  } catch (error) {
+    // 413 e 422 viram o campo `logo`, para a tela dizer o que fazer.
+    if (error instanceof ApiError && (error.status === 413 || error.status === 422)) {
+      throw new ApiError(422, error.message, [error.status === 413 ? 'logo_size' : 'logo']);
+    }
+    throw error;
+  }
+}
 
 /** Formato do link do WhatsApp: só dígitos, com o 55 na frente quando falta. */
 export function whatsappLink(phone: string): string {
@@ -82,7 +105,12 @@ export async function panelSite(locals: App.Locals): Promise<SiteConfig | undefi
     ...site,
     // Os links para a página pública (agendar, campanha) apontam para a do negócio, depois de publicada.
     ...(business.slug ? { slug: business.slug } : {}),
-    profile: { ...profile, name: business.name, ...(business.description ? { headline: business.description } : {}) },
+    profile: {
+      ...profile,
+      name: business.name,
+      ...(business.description ? { headline: business.description } : {}),
+      ...(logoAvatar(business) ? { avatar: logoAvatar(business)! } : {}),
+    },
     agenda: { ...site.agenda, ...agenda, request },
   };
 }

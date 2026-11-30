@@ -127,6 +127,7 @@ class BusinessResponse(BusinessCreate):
     slug: str | None = None
     is_published: bool = False
     published_at: datetime | None = None
+    logo_updated_at: datetime | None = None
 
     @field_validator("is_published", mode="before")
     @classmethod
@@ -172,3 +173,4 @@ class PublicPageResponse(BaseModel):
     service_mode: ServiceMode
     services: list[PublicPageServiceResponse]
     hours: list[PublicPageHourResponse]
+    logo_updated_at: datetime | None

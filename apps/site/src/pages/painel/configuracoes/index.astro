@@ -7,7 +7,7 @@ import LogoPicker from '@/components/LogoPicker.astro';
 import TextField from '@/components/TextField.astro';
 import SectionHeader from '@/components/painel/SectionHeader.astro';
 import { api } from '@/lib/api';
-import { categoryOptions, currentBusiness, onlyDigits, panelSite } from '@/lib/business';
+import { categoryOptions, currentBusiness, logoAvatar, onlyDigits, panelSite, uploadLogo } from '@/lib/business';
 import { failureMessage, readForm } from '@/lib/form-post';
 import { formatPhone, tenantNotConfigured } from '@/lib/painel';
 
@@ -58,6 +58,8 @@ if (business && Astro.request.method === 'POST') {
           description: values.descricao || null,
         },
       });
+      const logo = field.file('logo');
+      if (logo) await uploadLogo(Astro.locals.token!, business.id, logo);
       return Astro.redirect('/painel/configuracoes?salvo', 303);
     } catch (failure) {
       error = failureMessage(failure, {
@@ -65,6 +67,8 @@ if (business && Astro.request.method === 'POST') {
         category_id: 'Escolha uma categoria.',
         whatsapp: 'Confira o WhatsApp, com DDD.',
         description: 'Confira a descrição.',
+        logo: 'O logo precisa ser uma imagem PNG, JPG ou WebP.',
+        logo_size: 'O logo passa de 5 MB. Escolha um arquivo menor.',
       });
     }
   }
@@ -90,11 +94,12 @@ if (business && Astro.request.method === 'POST') {
     class="card"
     method="post"
     action={business ? '/painel/configuracoes' : '/painel/configuracoes?salvo'}
+    enctype={business ? 'multipart/form-data' : undefined}
     data-prototype={business ? undefined : 'transient'}
     data-settings-form
   >
     <div class="card__logo">
-      <LogoPicker nameInput="negocio" name={values.negocio} />
+      <LogoPicker nameInput="negocio" name={values.negocio} src={business && logoAvatar(business)?.src} />
     </div>
     <div class="card__row">
       <TextField id="negocio" label="Nome do negócio" autocomplete="organization" maxlength={150} value={values.negocio} required />
