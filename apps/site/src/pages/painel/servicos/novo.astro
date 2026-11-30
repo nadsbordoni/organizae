@@ -1,0 +1,59 @@
+---
+import PanelLayout from '@/layouts/PanelLayout.astro';
+import PanelHeading from '@/components/painel/PanelHeading.astro';
+import ServiceForm from '@/components/painel/ServiceForm.astro';
+import { demoOptions } from '@/lib/dados-exemplo';
+import { tenantNotConfigured } from '@/lib/painel';
+import { panelSite } from '@/lib/business';
+import { panelData } from '@/lib/panel-data';
+import { readServiceForm, saveService, serviceError } from '@/lib/catalog-api';
+import type { Service } from '@/types/agenda';
+
+/** Novo serviço (quadro 04). Com a API: `POST /services` e quem o atende. */
+export const prerender = false;
+
+const user = Astro.locals.user;
+const site = await panelSite(Astro.locals);
+if (!site) return tenantNotConfigured(user.tenantSlug);
+
+const professionals = await panelData(Astro.locals, demoOptions(Astro.url, Astro.cookies)).professionals();
+
+const token = Astro.locals.token;
+const live = Boolean(token && user.sessionId === 'api');
+let error: string | undefined;
+let draft: (Service & { categoryId: string; professionals?: string[] }) | undefined;
+
+if (live && Astro.request.method === 'POST') {
+  const input = readServiceForm(await Astro.request.formData());
+  try {
+    await saveService(token!, input, user.name ?? site.profile.name);
+    return Astro.redirect('/painel/servicos?novo', 303);
+  } catch (failure) {
+    error = serviceError(failure);
+    draft = {
+      id: '',
+      name: input.name,
+      description: input.description,
+      price: input.price,
+      durationMinutes: input.minutes,
+      categoryId: input.categoryId,
+      ...(input.professionals ? { professionals: input.professionals } : {}),
+      ...(input.state === 'active' ? {} : { hidden: true }),
+    };
+  }
+}
+---
+
+<PanelLayout site={site} user={user} current="servicos" title="Novo serviço">
+  <PanelHeading eyebrow="Catálogo · Serviços" title="Novo serviço" intro="Preencha os detalhes que seus clientes verão ao agendar." />
+  <ServiceForm
+    action={live ? '/painel/servicos/novo' : '/painel/servicos?novo'}
+    cancelHref="/painel/servicos"
+    submitLabel="Salvar serviço"
+    agenda={site.agenda}
+    professionals={professionals}
+    live={live}
+    error={error}
+    draft={draft}
+  />
+</PanelLayout>

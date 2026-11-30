@@ -1,17 +1,79 @@
 ---
 import SetupLayout from '@/layouts/SetupLayout.astro';
 import TextField from '@/components/TextField.astro';
+import { api } from '@/lib/api';
+import { SERVICE_MODES, currentBusiness, isServiceMode, joinAddress, onlyDigits, splitAddress } from '@/lib/business';
+import { failureMessage, readForm } from '@/lib/form-post';
+import { formatPhone } from '@/lib/painel';
+import { SETUP_STEPS } from '@/lib/setup';
 
 /**
- * Configuração, passo 2. Com a API: `PATCH /api/v1/businesses/{id}` (whatsapp, endereço). O campo
- * do WhatsApp se chama `telefone` para vir preenchido com o telefone do cadastro.
+ * Configuração, passo 2. Com a API: `PATCH /api/v1/businesses/{id}` com WhatsApp, Instagram,
+ * endereço, cidade e onde o negócio atende. O bairro vai junto do endereço, que no back é um campo só.
+ * Sem a API, o campo do WhatsApp se chama `telefone` para vir preenchido com o telefone do cadastro.
  */
+export const prerender = false;
+
+const business = await currentBusiness(Astro.locals);
+const address = splitAddress(business?.address ?? null);
+const values = {
+  telefone: business ? formatPhone(business.whatsapp) : '',
+  instagram: business?.instagram ? `@${business.instagram}` : '',
+  endereco: address.street,
+  bairro: address.district,
+  cidade: business?.city ?? '',
+  atendimento: business?.service_mode ?? 'PRESENCIAL',
+};
+let error: string | undefined;
+
+if (business && Astro.request.method === 'POST') {
+  const field = await readForm(Astro.request);
+  Object.assign(values, {
+    telefone: field('telefone'),
+    instagram: field('instagram'),
+    endereco: field('endereco'),
+    bairro: field('bairro'),
+    cidade: field('cidade'),
+    atendimento: field('atendimento'),
+  });
+  const whatsapp = onlyDigits(values.telefone);
+
+  if (whatsapp.length < 10 || whatsapp.length > 13) {
+    error = 'Confira o WhatsApp, com DDD.';
+  } else if (!isServiceMode(values.atendimento)) {
+    error = 'Escolha onde você atende.';
+  } else {
+    try {
+      await api(`/businesses/${business.id}`, {
+        method: 'PATCH',
+        token: Astro.locals.token,
+        body: {
+          whatsapp,
+          instagram: values.instagram || null,
+          address: joinAddress(values.endereco, values.bairro),
+          city: values.cidade,
+          service_mode: values.atendimento,
+        },
+      });
+      return Astro.redirect(SETUP_STEPS[2]!.href, 303);
+    } catch (failure) {
+      error = failureMessage(failure, {
+        whatsapp: 'Confira o WhatsApp, com DDD.',
+        instagram: 'Confira o Instagram: até 30 letras, números, ponto ou sublinhado.',
+        address: 'O endereço com o bairro pode ter até 255 caracteres.',
+        city: 'Confira a cidade.',
+      });
+    }
+  }
+}
 ---
 
 <SetupLayout
   step={2}
   title="Como seus clientes encontram você?"
   intro="Você pode editar esses dados quando quiser."
+  saves={Boolean(business)}
+  error={error}
 >
   <div class="setup-row">
     <TextField
@@ -22,14 +84,37 @@ import TextField from '@/components/TextField.astro';
       placeholder="(00) 00000-0000"
       pattern="[0-9\(\)+ \-]{10,20}"
       title="Só números, com DDD. Ex.: (81) 99999-9999"
+      value={values.telefone}
       required
       autofocus
     />
-    <TextField id="instagram" label="Instagram" placeholder="@seuperfil" optional />
+    <TextField id="instagram" label="Instagram" placeholder="@seuperfil" maxlength={31} value={values.instagram} optional />
   </div>
-  <TextField id="endereco" label="Endereço" autocomplete="address-line1" placeholder="Rua, número e complemento" optional />
+  <TextField
+    id="atendimento"
+    label="Onde você atende"
+    options={SERVICE_MODES.map(({ value, label }) => ({ value, label }))}
+    value={values.atendimento}
+    required
+  />
+  <TextField
+    id="endereco"
+    label="Endereço"
+    autocomplete="address-line1"
+    placeholder="Rua, número e complemento"
+    value={values.endereco}
+    optional
+  />
   <div class="setup-row">
-    <TextField id="bairro" label="Bairro" autocomplete="address-level3" optional />
-    <TextField id="cidade" label="Cidade" autocomplete="address-level2" placeholder="Ex.: Recife" required />
+    <TextField id="bairro" label="Bairro" autocomplete="address-level3" value={values.bairro} optional />
+    <TextField
+      id="cidade"
+      label="Cidade"
+      autocomplete="address-level2"
+      placeholder="Ex.: Recife"
+      maxlength={100}
+      value={values.cidade}
+      required
+    />
   </div>
 </SetupLayout>

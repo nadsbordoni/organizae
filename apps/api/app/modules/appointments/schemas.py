@@ -12,13 +12,23 @@ from pydantic import (
     EmailStr,
     Field,
     StringConstraints,
-    field_validator,
     model_validator,
 )
+from pydantic.functional_validators import AfterValidator
 
 from app.modules.appointments.models import AppointmentSource, AppointmentStatus
 
 Notes = Annotated[str, StringConstraints(strip_whitespace=True, max_length=2000)]
+
+
+def normalize_phone(value: str) -> str:
+    digits = re.sub(r"\D", "", value)
+    if not 10 <= len(digits) <= 13:
+        raise ValueError("phone must have 10 to 13 digits, including area code")
+    return digits
+
+
+Phone = Annotated[str, AfterValidator(normalize_phone)]
 
 
 class BusinessHourItem(BaseModel):
@@ -79,17 +89,35 @@ class OnlineBookingRequest(BaseModel):
     customer_name: Annotated[
         str, StringConstraints(strip_whitespace=True, min_length=3, max_length=120)
     ]
-    customer_phone: str
+    customer_phone: Phone
     customer_email: EmailStr | None = None
     notes: Notes | None = None
 
-    @field_validator("customer_phone")
-    @classmethod
-    def normalize_phone(cls, value: str) -> str:
-        digits = re.sub(r"\D", "", value)
-        if not 10 <= len(digits) <= 13:
-            raise ValueError("phone must have 10 to 13 digits, including area code")
-        return digits
+
+class RescheduleRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    starts_at: AwareDatetime
+    # There is no customer login yet: the phone used on the booking proves ownership.
+    customer_phone: Phone
+
+
+class AppointmentUpdate(BaseModel):
+    """Panel edit; omitted fields keep their current values."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    service_id: UUID4 | None = None
+    professional_id: UUID4 | None = None
+    starts_at: AwareDatetime | None = None
+    notes: Notes | None = None
+
+    @model_validator(mode="after")
+    def validate_required_fields(self) -> "AppointmentUpdate":
+        for field in ("service_id", "professional_id", "starts_at"):
+            if field in self.model_fields_set and getattr(self, field) is None:
+                raise ValueError(f"{field} cannot be null")
+        return self
 
 
 class OnlineBookingResponse(BaseModel):
@@ -99,6 +127,16 @@ class OnlineBookingResponse(BaseModel):
     starts_at: datetime
     ends_at: datetime
     status: AppointmentStatus
+    # Opens "my bookings" for this phone in this business; returned only on booking.
+    customer_token: str | None = None
+
+
+class CustomerRescheduleRequest(BaseModel):
+    """Reschedule from the customer's own link: the link already proves the phone."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    starts_at: AwareDatetime
 
 
 class BlockCreateRequest(BaseModel):

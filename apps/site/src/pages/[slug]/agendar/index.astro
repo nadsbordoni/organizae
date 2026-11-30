@@ -7,22 +7,17 @@ import { SERVICE_FIELD_NAME } from '@/lib/booking-ui';
 import { BOOKING_PATH } from '@/lib/blocks';
 import { formatDuration } from '@/lib/agenda';
 import { whatsappUrl } from '@/lib/links';
-import { bookingPaths } from '@/config';
-import type { SiteConfig } from '@/types/site';
-import type { Agenda } from '@/types/agenda';
+import { publicSite } from '@/lib/public-site';
 
 /**
  * Passo 1 de 3: serviços. Sem tela de categoria porque o pedido pode misturar categorias
  * (blindagem mais sobrancelha é comum); aqui elas são seções dobráveis.
  */
-export const getStaticPaths = bookingPaths;
+export const prerender = false;
 
-interface Props {
-  site: SiteConfig;
-  agenda: Agenda;
-}
-
-const { site, agenda }: Props = Astro.props;
+const site = await publicSite(Astro.params.slug);
+const agenda = site?.agenda;
+if (!site || !agenda) return new Response(null, { status: 404 });
 
 const categories = agenda.categories
   .filter((category) => !category.hidden)
@@ -48,7 +43,7 @@ const whatsappHref = whatsappUrl(
   site={site}
   step={1}
   title="O que você quer fazer?"
-  intro="Pode escolher mais de um serviço para agendamento"
+  intro={site.api ? 'Escolha o serviço que você quer agendar' : 'Pode escolher mais de um serviço para agendamento'}
   backHref={`/${site.slug}`}
   backLabel={`Voltar para ${site.profile.name}`}
 >

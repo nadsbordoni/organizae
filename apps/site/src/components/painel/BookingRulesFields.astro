@@ -1,0 +1,106 @@
+---
+import Icon from '@/components/Icon.astro';
+import { BOOKING_RULES } from '@/lib/booking-rules';
+import type { BookingRuleValues } from '@/lib/booking-rules';
+
+/**
+ * As quatro regras de agendamento, cada uma num cartão com a escolha. Um valor salvo que não está
+ * entre as opções (os 120 dias de antes das regras) aparece também, para não sumir ao abrir.
+ */
+interface Props {
+  values: BookingRuleValues;
+}
+
+const { values } = Astro.props;
+const rules = BOOKING_RULES.map((rule) => ({
+  ...rule,
+  options: [...new Set([...rule.options, values[rule.field]])].sort((a, b) => a - b),
+}));
+---
+
+<div class="rules">
+  {
+    rules.map((rule) => (
+      <label class="rule">
+        <Icon name={rule.icon} size={20} />
+        <span class="rule__title">{rule.title}</span>
+        <span class="rule__hint">{rule.hint}</span>
+        <select class="rule__value" name={rule.name}>
+          {rule.options.map((option) => (
+            <option value={option} selected={option === values[rule.field]}>
+              {rule.label(option)}
+            </option>
+          ))}
+        </select>
+      </label>
+    ))
+  }
+</div>
+
+<style>
+  .rules {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .rule {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 22px 20px 16px;
+    border-radius: var(--site-radius-card);
+    border: 1px solid var(--site-color-border);
+    background: var(--site-color-surface);
+    cursor: pointer;
+  }
+
+  .rule :global(svg) {
+    color: var(--site-accent-yellow-deep);
+  }
+
+  .rule__title {
+    margin-top: 8px;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .rule__hint {
+    font-size: 0.8125rem;
+    line-height: 1.45;
+    color: var(--site-color-text-muted);
+  }
+
+  /* Lista com cara de texto, como o valor no protótipo; a seta diz que dá para trocar. */
+  .rule__value {
+    min-height: 44px;
+    margin-left: -8px;
+    padding: 0 32px 0 8px;
+    border: 0;
+    border-radius: 8px;
+    background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%23726f68' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 4.5 3 3 3-3'/%3E%3C/svg%3E") no-repeat right 10px center;
+    appearance: none;
+    font: inherit;
+    font-size: 0.875rem;
+    color: var(--site-color-text-muted);
+    cursor: pointer;
+  }
+
+  /* Texto escuro no hover: o cinza cai para 4,3:1 sobre o bege. */
+  .rule__value:hover {
+    background-color: var(--site-color-brand-soft);
+    color: var(--site-color-text);
+  }
+
+  .rule__value:focus-visible {
+    outline: 3px solid var(--site-color-brand-deep);
+    outline-offset: 2px;
+  }
+
+  @media (max-width: 599px) {
+    .rules {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

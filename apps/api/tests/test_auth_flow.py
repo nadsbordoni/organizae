@@ -37,6 +37,7 @@ from app.modules.businesses.models import Business, ServiceMode
 from app.modules.professionals.models import Professional
 from app.modules.services.associations import professional_services
 from app.modules.services.models import Service
+from app.modules.subscriptions.models import Plan
 from app.modules.users.models import User
 from app.modules.users.repository import UserRepository
 
@@ -87,6 +88,8 @@ def database(password_hash: str) -> Iterator[Engine]:
             table.create(engine)
         with Session(engine) as session:
             session.add(BusinessCategory(id=1, name="Beauty"))
+            # Every new business starts a trial on the default plan.
+            session.add(Plan(code="standard", name="Organizaê", price_cents=4990))
             session.flush()
             session.add_all(
                 [
@@ -232,6 +235,7 @@ protected_requests = [
     ("PATCH", f"/professionals/{professional_a}", {"name": "Changed"}),
     ("PUT", f"/professionals/{professional_a}/services", {"service_ids": []}),
     ("DELETE", f"/professionals/{professional_a}", None),
+    ("GET", "/users/me", None),
 ]
 
 
@@ -544,6 +548,27 @@ def test_deleting_owned_empty_business_preserves_user(
         assert session.get(Business, identifier) is None
 
 
+def test_current_user_returns_own_profile_without_secrets(client: TestClient) -> None:
+    response = client.get("/api/v1/users/me", headers=headers_for(user_a))
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "id": str(user_a),
+        "name": "a",
+        "email": "a@example.com",
+        "is_active": True,
+        "business_id": str(business_a),
+        "professional_id": None,
+    }
+
+
+def test_current_user_without_business_has_no_business_id(client: TestClient) -> None:
+    response = client.get("/api/v1/users/me", headers=headers_for(new_user))
+
+    assert response.status_code == 200
+    assert response.json()["business_id"] is None
+
+
 def test_protected_openapi_contract_has_no_client_business_id(
     client: TestClient,
 ) -> None:
@@ -568,3 +593,4 @@ def test_protected_openapi_contract_has_no_client_business_id(
     )
     assert not schema["paths"]["/api/v1/auth/login"]["post"].get("security")
     assert not schema["paths"]["/api/v1/users"]["post"].get("security")
+    assert schema["paths"]["/api/v1/users/me"]["get"]["security"]

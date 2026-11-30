@@ -8,6 +8,8 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    Integer,
+    LargeBinary,
     String,
     Text,
     UniqueConstraint,
@@ -35,8 +37,8 @@ class ServiceMode(str, Enum):
 class Business(Base):
     __tablename__ = "businesses"
     __table_args__ = (
-        # The slug format check (regex) lives only in the migration, because the
-        # SQLite used by the tests has no "~" operator.
+        # The slug and tax_id format checks (regex) live only in the migrations,
+        # because the SQLite used by the tests has no "~" operator.
         UniqueConstraint("slug", name="uq_businesses_slug"),
         # A published page must always be reachable by its slug.
         CheckConstraint(
@@ -57,6 +59,9 @@ class Business(Base):
     description: Mapped[str | None] = mapped_column(Text, nullable=True)
     external_link: Mapped[str | None] = mapped_column(String(255), nullable=True)
     address: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    city: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # CPF or CNPJ, stored without punctuation.
+    tax_id: Mapped[str | None] = mapped_column(String(14), nullable=True)
     service_mode: Mapped[ServiceMode] = mapped_column(
         SqlEnum(ServiceMode), nullable=False
     )
@@ -67,6 +72,27 @@ class Business(Base):
     )
     published_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
+    )
+    # WebP already resized (see logo.py). Deferred: only the logo route reads the bytes.
+    logo: Mapped[bytes | None] = mapped_column(
+        LargeBinary, nullable=True, deferred=True
+    )
+    # Also the cache key of the image: a new upload gets a new URL.
+    logo_updated_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    # Booking rules (step 5 of the setup); ranges are checked in the migration too.
+    booking_buffer_minutes: Mapped[int] = mapped_column(
+        Integer, default=0, server_default=text("0"), nullable=False
+    )
+    min_notice_hours: Mapped[int] = mapped_column(
+        Integer, default=0, server_default=text("0"), nullable=False
+    )
+    booking_horizon_days: Mapped[int] = mapped_column(
+        Integer, default=120, server_default=text("120"), nullable=False
+    )
+    cancel_notice_hours: Mapped[int] = mapped_column(
+        Integer, default=12, server_default=text("12"), nullable=False
     )
 
     category: Mapped["BusinessCategory"] = relationship(

@@ -1,0 +1,91 @@
+---
+import SettingsLayout from '@/layouts/SettingsLayout.astro';
+import ActionButton from '@/components/ActionButton.astro';
+import Callout from '@/components/Callout.astro';
+import FormAlert from '@/components/FormAlert.astro';
+import BookingRulesFields from '@/components/painel/BookingRulesFields.astro';
+import SectionHeader from '@/components/painel/SectionHeader.astro';
+import { api } from '@/lib/api';
+import { SUGGESTED_RULES, readRulesForm } from '@/lib/booking-rules';
+import { currentBusiness, panelSite, savedRules } from '@/lib/business';
+import { failureMessage } from '@/lib/form-post';
+import { tenantNotConfigured } from '@/lib/painel';
+
+/**
+ * Configurações › Agendamento: as mesmas regras do passo 5. Com a API, grava no negócio; sem ela,
+ * salvar só valida e volta com `?salvo`.
+ */
+export const prerender = false;
+
+const user = Astro.locals.user;
+const site = await panelSite(Astro.locals);
+if (!site) return tenantNotConfigured(user.tenantSlug);
+
+const business = await currentBusiness(Astro.locals);
+let values = business ? savedRules(business) : SUGGESTED_RULES;
+const saved = Astro.url.searchParams.has('salvo');
+let error: string | undefined;
+
+if (business && Astro.request.method === 'POST') {
+  const chosen = readRulesForm(await Astro.request.formData());
+  if (!chosen) {
+    error = 'Escolha uma opção em cada regra.';
+  } else {
+    values = chosen;
+    try {
+      await api(`/businesses/${business.id}`, { method: 'PATCH', token: Astro.locals.token, body: chosen });
+      return Astro.redirect('/painel/configuracoes/agendamento?salvo', 303);
+    } catch (failure) {
+      error = failureMessage(failure, { invalid: 'Escolha uma opção em cada regra.' });
+    }
+  }
+}
+---
+
+<SettingsLayout site={site} user={user} section="agendamento" title="Agendamento">
+  <SectionHeader title="Agendamento" intro="Como os horários aparecem para as clientes na página de agendamento." />
+
+  {
+    saved && (
+      <Callout tone="success" icon="check-circle" title="Regras salvas">
+        Os próximos horários oferecidos já seguem as regras novas.
+      </Callout>
+    )
+  }
+  {error && <FormAlert message={error} />}
+
+  <form
+    class="form"
+    method="post"
+    action={business ? '/painel/configuracoes/agendamento' : '/painel/configuracoes/agendamento?salvo'}
+    data-prototype={business ? undefined : 'transient'}
+  >
+    <BookingRulesFields values={values} />
+    <div class="form__actions">
+      <ActionButton label="Salvar regras" type="submit" />
+      <ActionButton label="Cancelar" variant="secondary" href="/painel/configuracoes/agendamento" />
+    </div>
+  </form>
+</SettingsLayout>
+
+<script>
+  import { wirePrototypeForms } from '@/lib/prototype-form';
+
+  wirePrototypeForms();
+</script>
+
+<style>
+  .form {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+  }
+
+  .form__actions {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    padding-top: 20px;
+    border-top: 1px solid var(--site-color-border);
+  }
+</style>

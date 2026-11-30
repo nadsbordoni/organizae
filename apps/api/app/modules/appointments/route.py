@@ -27,19 +27,24 @@ from app.modules.appointments.schemas import (
     BlockCreateRequest,
     BusinessHourItem,
     BusinessHoursUpdate,
+    CustomerRescheduleRequest,
     OnlineBookingRequest,
     OnlineBookingResponse,
     ProfessionalBlockCreate,
     PublicProfessionalResponse,
     PublicServiceResponse,
+    RescheduleRequest,
 )
 from app.modules.appointments.service import AppointmentService
 from app.modules.auth.dependencies import (
     get_current_business_id,
     get_current_professional,
+    get_current_user,
+    get_customer_phone,
 )
 from app.modules.professionals.models import Professional
 from app.modules.services.models import Service
+from app.modules.users.models import User
 
 # Public pages of each business, no authentication.
 public_router = APIRouter(
@@ -71,6 +76,7 @@ async def appointment_error_handler(
 
 ServiceDep = Annotated[AppointmentService, Depends(get_appointment_service)]
 CurrentBusinessId = Annotated[UUID, Depends(get_current_business_id)]
+CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
 @public_router.get("/services", response_model=list[PublicServiceResponse])
@@ -110,8 +116,67 @@ def get_availability(
 )
 def book_online(
     business_id: UUID4, booking: OnlineBookingRequest, service: ServiceDep
+) -> OnlineBookingResponse:
+    appointment = service.book_online(booking, business_id=business_id)
+    response = OnlineBookingResponse.model_validate(appointment)
+    response.customer_token = service.customer_access(
+        business_id=business_id, phone=appointment.customer_phone
+    )
+    return response
+
+
+@public_router.patch(
+    "/appointments/{appointment_id}/reschedule", response_model=OnlineBookingResponse
+)
+def reschedule_online(
+    business_id: UUID4,
+    appointment_id: UUID4,
+    data: RescheduleRequest,
+    service: ServiceDep,
 ) -> Appointment:
-    return service.book_online(booking, business_id=business_id)
+    return service.reschedule_online(appointment_id, data, business_id=business_id)
+
+
+CustomerPhone = Annotated[str, Depends(get_customer_phone)]
+
+
+@public_router.get("/my/appointments", response_model=list[AppointmentResponse])
+def list_my_appointments(
+    business_id: UUID4, phone: CustomerPhone, service: ServiceDep
+) -> list[Appointment]:
+    return service.customer_appointments(business_id=business_id, phone=phone)
+
+
+@public_router.post(
+    "/my/appointments/{appointment_id}/cancel", response_model=OnlineBookingResponse
+)
+def cancel_my_appointment(
+    business_id: UUID4,
+    appointment_id: UUID4,
+    phone: CustomerPhone,
+    service: ServiceDep,
+) -> Appointment:
+    return service.cancel_by_customer(
+        appointment_id, business_id=business_id, phone=phone
+    )
+
+
+@public_router.patch(
+    "/my/appointments/{appointment_id}/reschedule",
+    response_model=OnlineBookingResponse,
+)
+def reschedule_my_appointment(
+    business_id: UUID4,
+    appointment_id: UUID4,
+    data: CustomerRescheduleRequest,
+    phone: CustomerPhone,
+    service: ServiceDep,
+) -> Appointment:
+    return service.reschedule_online(
+        appointment_id,
+        RescheduleRequest(starts_at=data.starts_at, customer_phone=phone),
+        business_id=business_id,
+    )
 
 
 @router.get("/business-hours", response_model=list[BusinessHourItem])
@@ -141,14 +206,41 @@ def list_appointments(
 
 
 @router.post(
+    "/appointments",
+    response_model=AppointmentResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def book_from_panel(
+    booking: OnlineBookingRequest, business_id: CurrentBusinessId, service: ServiceDep
+) -> Appointment:
+    """The owner books for a customer: same free-slot rules as the public page."""
+    return service.book_panel(booking, business_id=business_id)
+
+
+@router.post(
     "/appointments/blocks",
     response_model=AppointmentResponse,
     status_code=status.HTTP_201_CREATED,
 )
 def create_block(
-    block: BlockCreateRequest, business_id: CurrentBusinessId, service: ServiceDep
+    block: BlockCreateRequest,
+    business_id: CurrentBusinessId,
+    current_user: CurrentUser,
+    service: ServiceDep,
 ) -> Appointment:
-    return service.create_block(block, business_id=business_id)
+    return service.create_block(
+        block, business_id=business_id, created_by_user_id=current_user.id
+    )
+
+
+@router.delete(
+    "/appointments/blocks/{block_id}", status_code=status.HTTP_204_NO_CONTENT
+)
+def delete_block(
+    block_id: UUID4, business_id: CurrentBusinessId, service: ServiceDep
+) -> Response:
+    service.delete_block(block_id, business_id=business_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.patch("/appointments/{appointment_id}/status", response_model=AppointmentResponse)
@@ -172,11 +264,13 @@ CurrentProfessional = Annotated[Professional, Depends(get_current_professional)]
 def create_professional_block(
     block: ProfessionalBlockCreate,
     professional: CurrentProfessional,
+    current_user: CurrentUser,
     service: ServiceDep,
 ) -> Appointment:
     return service.create_block(
         BlockCreateRequest(professional_id=professional.id, **block.model_dump()),
         business_id=professional.business_id,
+        created_by_user_id=current_user.id,
     )
 
 
@@ -200,9 +294,14 @@ def list_professional_blocks(
     "/blocks/{block_id}", status_code=status.HTTP_204_NO_CONTENT
 )
 def cancel_professional_block(
-    block_id: UUID4, professional: CurrentProfessional, service: ServiceDep
+    block_id: UUID4,
+    professional: CurrentProfessional,
+    current_user: CurrentUser,
+    service: ServiceDep,
 ) -> Response:
-    service.cancel_professional_block(
-        block_id, business_id=professional.business_id, professional_id=professional.id
+    service.delete_block(
+        block_id,
+        business_id=professional.business_id,
+        created_by_user_id=current_user.id,
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)

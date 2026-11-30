@@ -1,6 +1,7 @@
 ---
 import SiteLayout from './SiteLayout.astro';
 import ActionButton from '@/components/ActionButton.astro';
+import FormAlert from '@/components/FormAlert.astro';
 import FlowStep from '@/components/FlowStep.astro';
 import PageContainer from '@/components/PageContainer.astro';
 import PageHeading from '@/components/PageHeading.astro';
@@ -21,9 +22,15 @@ interface Props {
   intro: string;
   nextLabel?: string;
   nextIcon?: IconName;
+  /** Com a API: o passo recebe o próprio envio, grava e segue. Sem ele, o formulário de protótipo só avança. */
+  saves?: boolean;
+  /** Por que o envio não foi gravado. */
+  error?: string;
+  /** O passo manda arquivo (o logo). */
+  multipart?: boolean;
 }
 
-const { step, title, intro, nextLabel = 'Continuar', nextIcon } = Astro.props;
+const { step, title, intro, nextLabel = 'Continuar', nextIcon, saves = false, error, multipart = false } = Astro.props;
 
 const previous = SETUP_STEPS[step - 2];
 const back = previous?.href ?? '/painel/cadastro/pronto';
@@ -47,7 +54,14 @@ const seo = {
     </div>
 
     <FlowStep title={title} intro={intro}>
-      <form class="setup__form" method="post" action={next} data-prototype>
+      {error && <FormAlert message={error} />}
+      <form
+        class="setup__form"
+        method="post"
+        action={saves ? SETUP_STEPS[step - 1]!.href : next}
+        enctype={saves && multipart ? 'multipart/form-data' : undefined}
+        data-prototype={saves ? undefined : ''}
+      >
         <slot />
         <ActionButton label={nextLabel} type="submit" icon={nextIcon} iconPosition="end" />
       </form>
