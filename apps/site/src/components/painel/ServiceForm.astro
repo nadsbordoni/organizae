@@ -2,12 +2,13 @@
 import ActionButton from '@/components/ActionButton.astro';
 import Callout from '@/components/Callout.astro';
 import ChoiceCard from '@/components/ChoiceCard.astro';
+import FormAlert from '@/components/FormAlert.astro';
 import TextField from '@/components/TextField.astro';
 import PanelSection from './PanelSection.astro';
 import { formatDuration } from '@/lib/agenda';
 import { DURATION_OPTIONS, SERVICE_STATE, catalogServices, serviceState } from '@/lib/catalog';
 import type { ServiceState } from '@/lib/catalog';
-import type { Agenda } from '@/types/agenda';
+import type { Agenda, Service } from '@/types/agenda';
 import type { ProfessionalRow } from '@/types/painel';
 
 /**
@@ -15,7 +16,7 @@ import type { ProfessionalRow } from '@/types/painel';
  * `ChoiceCard` da tela da cliente). Campos de
  * `POST/PATCH /services`; os profissionais vão em `PUT /professionals/{id}/services`.
  * Com uma pessoa só na equipe, a escolha de profissionais some: todo serviço é dela.
- * PROTÓTIPO: só valida e avança, sem guardar nada.
+ * Sem a API, só valida e avança, sem guardar nada; com ela, a página grava (`saveService`).
  */
 interface Props {
   action: string;
@@ -24,16 +25,23 @@ interface Props {
   agenda: Agenda | undefined;
   professionals: ProfessionalRow[];
   serviceId?: string;
+  /** Com a API: a página recebe o envio e grava. */
+  live?: boolean;
+  error?: string;
+  /** O que foi digitado, de volta no formulário depois de um erro. */
+  draft?: Service & { categoryId: string; professionals?: string[] };
 }
 
-const { action, cancelHref, submitLabel, agenda, professionals, serviceId } = Astro.props;
+const { action, cancelHref, submitLabel, agenda, professionals, serviceId, live = false, error, draft } = Astro.props;
 
 const catalog = catalogServices(agenda);
 const index = catalog.findIndex(({ service }) => service.id === serviceId);
 const current = catalog[index];
-const service = current?.service;
+const service = draft ?? current?.service;
 const team = professionals.length > 1;
-const eligible = professionals.filter((p) => (service ? p.service_ids.includes(service.id) : p.is_active));
+const eligible = professionals.filter((p) =>
+  draft?.professionals ? draft.professionals.includes(p.id) : service?.id ? p.service_ids.includes(service.id) : p.is_active,
+);
 
 const CATEGORIES = [
   ...(agenda?.categories ?? []).map((c) => ({ value: c.id, label: c.name })),
@@ -48,7 +56,8 @@ const plural = (n: number) => `${n} ${n === 1 ? 'profissional elegível' : 'prof
 
 <div class="service-form">
   <PanelSection title="Informações do serviço" id="titulo-servico">
-    <form class="form" method="post" action={action} data-prototype="transient" data-service-form>
+    {error && <FormAlert message={error} />}
+    <form class="form" method="post" action={action} data-prototype={live ? undefined : 'transient'} data-service-form>
       <TextField
         id="nome"
         label="Nome do serviço"
@@ -87,7 +96,7 @@ const plural = (n: number) => `${n} ${n === 1 ? 'profissional elegível' : 'prof
         />
       </div>
       <div class="form__row">
-        <TextField id="categoria" label="Categoria" options={CATEGORIES} value={current?.category.id} required />
+        <TextField id="categoria" label="Categoria" options={CATEGORIES} value={draft?.categoryId ?? current?.category.id} required />
         <div hidden data-new-category>
           <TextField id="nova-categoria" label="Nome da nova categoria" maxlength={60} placeholder="Ex.: Sobrancelhas" />
         </div>
@@ -97,6 +106,7 @@ const plural = (n: number) => `${n} ${n === 1 ? 'profissional elegível' : 'prof
         team && (
           <fieldset class="pros">
             <legend>Profissionais elegíveis</legend>
+            <input type="hidden" name="equipe" value="1" />
             <p class="pros__error" role="alert" hidden data-pros-error>
               Escolha pelo menos um profissional.
             </p>

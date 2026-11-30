@@ -1,5 +1,6 @@
 import { ApiError, api } from './api';
 import { formatPrice, parsePrice } from './agenda';
+import { failureMessage } from './form-post';
 import type { ServiceCategory } from '@/types/agenda';
 
 /**
@@ -127,4 +128,82 @@ export async function ensureOwnerProfessional(token: string, ownerName: string):
   } else if (professionals.length === 1) {
     await api(`/professionals/${professionals[0]!.id}/services`, { method: 'PUT', token, body: { service_ids: serviceIds } });
   }
+}
+
+/** O formulário de serviço do painel (`ServiceForm`), já lido. */
+export interface ServiceInput {
+  name: string;
+  description: string;
+  price: string;
+  minutes: number;
+  /** Id da categoria, `UNCATEGORIZED` ou `nova`. */
+  categoryId: string;
+  newCategory: string;
+  /** Só quando a equipe tem mais de uma pessoa e o formulário mostrou a escolha. */
+  professionals?: string[];
+  /** `active`, `soon` ou `draft`: a API só tem ativo ou não, então "em breve" fica fora da página. */
+  state: string;
+}
+
+export function readServiceForm(form: FormData): ServiceInput {
+  const text = (name: string) => String(form.get(name) ?? '').trim();
+  return {
+    name: text('nome'),
+    description: text('descricao'),
+    price: text('preco'),
+    minutes: Number(text('duracao')),
+    categoryId: text('categoria'),
+    newCategory: text('nova-categoria'),
+    ...(form.has('equipe') ? { professionals: form.getAll('profissionais').map(String) } : {}),
+    state: text('situacao') || 'active',
+  };
+}
+
+/** Cria ou atualiza o serviço e quem o atende; devolve o id. */
+export async function saveService(token: string, input: ServiceInput, ownerName: string, id?: string): Promise<string> {
+  const price = apiPrice(input.price);
+  if (price === undefined) throw new ApiError(422, 'invalid price', ['price']);
+
+  let categoryId: string | null = input.categoryId === UNCATEGORIZED ? null : input.categoryId;
+  if (input.categoryId === 'nova') {
+    const categories = await api<CategoryResponse[]>('/categories', { token });
+    categoryId =
+      categories.find((c) => sameName(c.name, input.newCategory))?.id ??
+      (await api<CategoryResponse>('/categories', { method: 'POST', token, body: { name: input.newCategory } })).id;
+  }
+  const body = {
+    name: input.name,
+    description: input.description || null,
+    price,
+    duration_minutes: input.minutes,
+    category_id: categoryId,
+    is_active: input.state === 'active',
+  };
+  const saved = await api<ServiceResponse>(id ? `/services/${id}` : '/services', { method: id ? 'PATCH' : 'POST', token, body });
+
+  if (!input.professionals) {
+    await ensureOwnerProfessional(token, ownerName);
+    return saved.id;
+  }
+  const team = await api<Array<{ id: string; services: Array<{ id: string }> }>>('/professionals?limit=100', { token });
+  for (const professional of team) {
+    const ids = professional.services.map((service) => service.id).filter((serviceId) => serviceId !== saved.id);
+    const wanted = input.professionals.includes(professional.id);
+    if (wanted === professional.services.some((service) => service.id === saved.id)) continue;
+    await api(`/professionals/${professional.id}/services`, {
+      method: 'PUT',
+      token,
+      body: { service_ids: wanted ? [...ids, saved.id] : ids },
+    });
+  }
+  return saved.id;
+}
+
+export function serviceError(error: unknown): string {
+  return failureMessage(error, {
+    name: 'Confira o nome do serviço.',
+    price: 'Confira o preço: use o formato R$ 90 ou R$ 90,50.',
+    duration_minutes: 'Confira a duração.',
+    conflict: 'Já existe uma categoria com esse nome.',
+  });
 }

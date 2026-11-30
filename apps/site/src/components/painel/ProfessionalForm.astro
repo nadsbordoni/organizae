@@ -1,6 +1,7 @@
 ---
 import ActionButton from '@/components/ActionButton.astro';
 import Callout from '@/components/Callout.astro';
+import FormAlert from '@/components/FormAlert.astro';
 import TextField from '@/components/TextField.astro';
 import Initials from './Initials.astro';
 import PanelSection from './PanelSection.astro';
@@ -16,7 +17,8 @@ import type { ProfessionalRow, TimeOffRow } from '@/types/painel';
  * Cadastro de profissional, novo ou edição. Nome, telefone, especialidade, situação e serviços são
  * os campos de `POST/PATCH /professionals`; o e-mail de acesso ainda não existe no back. Na edição,
  * férias e folgas viram bloqueios de dia inteiro (`POST /appointments/blocks` com `professional_id`).
- * PROTÓTIPO: só valida e avança, sem guardar nada.
+ * Sem a API, só valida e avança, sem guardar nada. Com ela, a página grava (`saveProfessional`) e o
+ * e-mail de acesso some, porque o back ainda não cria o login da profissional.
  */
 interface Props {
   action: string;
@@ -29,9 +31,11 @@ interface Props {
   professional?: ProfessionalRow;
   /** Férias e folgas da equipe; só as desta pessoa, de hoje em diante, aparecem. */
   timeOff?: TimeOffRow[];
+  live?: boolean;
+  error?: string;
 }
 
-const { action, cancelHref, submitLabel, ownerName, agenda, today, professional, timeOff = [] } = Astro.props;
+const { action, cancelHref, submitLabel, ownerName, agenda, today, professional, timeOff = [], live = false, error } = Astro.props;
 
 const isOwner = professional?.role === 'owner';
 const ownTimeOff = timeOff
@@ -46,7 +50,8 @@ const chosen = new Set(professional?.service_ids ?? []);
 <div class="pro-form">
   <PanelSection title="Dados do profissional" id="titulo-profissional">
     {/* `autocomplete="off"`: os dados são de outra pessoa, e o navegador ofereceria os da dona do negócio. */}
-    <form class="form" method="post" action={action} data-prototype="transient" data-pro-form>
+    {error && <FormAlert message={error} />}
+    <form class="form" method="post" action={action} data-prototype={live ? undefined : 'transient'} data-pro-form>
       <div class="form__who">
         <Initials name={professional?.name ?? ''} large />
         {
@@ -81,16 +86,20 @@ const chosen = new Set(professional?.service_ids ?? []);
         />
       </div>
       <div class="form__row">
-        <TextField
-          id="email"
-          label="E-mail de acesso"
-          type="email"
-          autocomplete={isOwner ? 'email' : 'off'}
-          placeholder="nome@email.com"
-          hint="Para entrar no painel e ver a própria agenda."
-          value={professional?.email ?? undefined}
-          required
-        />
+        {
+          !live && (
+            <TextField
+              id="email"
+              label="E-mail de acesso"
+              type="email"
+              autocomplete={isOwner ? 'email' : 'off'}
+              placeholder="nome@email.com"
+              hint="Para entrar no painel e ver a própria agenda."
+              value={professional?.email ?? undefined}
+              required
+            />
+          )
+        }
         <TextField
           id="especialidade"
           label="Especialidade"

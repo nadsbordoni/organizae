@@ -57,7 +57,7 @@ const covered = catalog.filter(
   ({ service }) => serviceState(service) === 'active' && people.some((p) => p.is_active && p.service_ids.includes(service.id)),
 ).length;
 
-// PROTÓTIPO: os formulários voltam para cá com `?novo` ou `?salvo`, sem gravar nada.
+// Os formulários voltam para cá com `?novo` ou `?salvo`; sem a API, nada foi gravado.
 const created = Astro.url.searchParams.has('novo');
 const saved = Astro.url.searchParams.has('salvo');
 ---
@@ -73,12 +73,16 @@ const saved = Astro.url.searchParams.has('salvo');
     />
   </SectionHeader>
 
-  {/* PROTÓTIPO: escolhe o cenário da demonstração; sai quando a equipe vier da API. */}
-  <nav class="demo" aria-label="Cenário da demonstração">
-    <span class="demo__label">Demonstração</span>
-    <a class="demo__chip" href="?demo=equipe" aria-current={team ? 'page' : undefined}>{owner?.name} e equipe</a>
-    <a class="demo__chip" href="?demo=solo" aria-current={team ? undefined : 'page'}>Só {owner?.name}</a>
-  </nav>
+  {/* Só na demonstração: escolhe o cenário. Com a API, a equipe é a do banco. */}
+  {
+    user.sessionId !== 'api' && (
+      <nav class="demo" aria-label="Cenário da demonstração">
+        <span class="demo__label">Demonstração</span>
+        <a class="demo__chip" href="?demo=equipe" aria-current={team ? 'page' : undefined}>{owner?.name} e equipe</a>
+        <a class="demo__chip" href="?demo=solo" aria-current={team ? undefined : 'page'}>Só {owner?.name}</a>
+      </nav>
+    )
+  }
 
   {
     (created || saved) && (

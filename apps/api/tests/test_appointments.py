@@ -41,6 +41,7 @@ from app.modules.appointments.schemas import (
     RescheduleRequest,
 )
 from app.modules.appointments.service import AppointmentService, build_slots
+from app.modules.auth.dependencies import get_current_business_id
 from app.modules.businesses.exceptions import BusinessNotFoundError
 from app.modules.businesses.repository import BusinessRepository
 from app.modules.services.models import Service
@@ -481,3 +482,59 @@ def test_reschedule_clears_the_reminder_of_the_old_time(
     appointment = confirmed_at(at(10), reminder_sent_at=now)
     moved = reschedule(service, appointment, at(15))
     assert moved.reminder_sent_at is None
+
+
+def test_owner_deletes_a_block(service: AppointmentService) -> None:
+    block = Appointment(
+        id=uuid4(), business_id=business_id, status=AppointmentStatus.BLOCKED
+    )
+    service.repository.get_by_id.return_value = block
+
+    service.delete_block(block.id, business_id=business_id)
+
+    service.repository.lock_business.assert_called_once_with(business_id)
+    service.repository.get_by_id.assert_called_once_with(
+        block.id, business_id=business_id
+    )
+    service.repository.delete.assert_called_once_with(block)
+    service.session.commit.assert_called_once_with()
+
+
+@pytest.mark.parametrize("status", [AppointmentStatus.PENDING, None])
+def test_delete_block_refuses_bookings_and_unknown_ids(
+    service: AppointmentService, status: AppointmentStatus | None
+) -> None:
+    service.repository.get_by_id.return_value = (
+        Appointment(id=uuid4(), business_id=business_id, status=status)
+        if status
+        else None
+    )
+
+    with pytest.raises(AppointmentNotFoundError):
+        service.delete_block(uuid4(), business_id=business_id)
+
+    service.repository.delete.assert_not_called()
+    service.session.commit.assert_not_called()
+    service.session.rollback.assert_called_once_with()
+
+
+def test_delete_block_route(api_client: tuple[TestClient, Mock]) -> None:
+    client, appointment_service = api_client
+    block_id = uuid4()
+    assert client.delete(f"/api/v1/appointments/blocks/{block_id}").status_code == 401
+
+    app.dependency_overrides[get_current_business_id] = lambda: business_id
+    try:
+        response = client.delete(f"/api/v1/appointments/blocks/{block_id}")
+        appointment_service.delete_block.side_effect = AppointmentNotFoundError(
+            "Block not found"
+        )
+        missing = client.delete(f"/api/v1/appointments/blocks/{block_id}")
+    finally:
+        app.dependency_overrides.pop(get_current_business_id)
+
+    assert response.status_code == 204
+    appointment_service.delete_block.assert_called_with(
+        block_id, business_id=business_id
+    )
+    assert missing.status_code == 404

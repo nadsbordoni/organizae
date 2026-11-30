@@ -3,7 +3,7 @@ from typing import Annotated
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 from fastapi.responses import JSONResponse
 from pydantic import UUID4, AwareDatetime
 from sqlalchemy.orm import Session
@@ -152,6 +152,16 @@ def create_block(
     block: BlockCreateRequest, business_id: CurrentBusinessId, service: ServiceDep
 ) -> Appointment:
     return service.create_block(block, business_id=business_id)
+
+
+@router.delete(
+    "/appointments/blocks/{block_id}", status_code=status.HTTP_204_NO_CONTENT
+)
+def delete_block(
+    block_id: UUID4, business_id: CurrentBusinessId, service: ServiceDep
+) -> Response:
+    service.delete_block(block_id, business_id=business_id)
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.patch("/appointments/{appointment_id}/status", response_model=AppointmentResponse)

@@ -23,7 +23,7 @@ if (!site) return tenantNotConfigured(user.tenantSlug);
 
 const categories = site.agenda?.categories ?? [];
 
-// PROTÓTIPO: os formulários voltam para cá com `?novo` ou `?salvo`, sem gravar nada.
+// Os formulários voltam para cá com `?novo` ou `?salvo`; sem a API, nada foi gravado.
 const created = Astro.url.searchParams.has('novo');
 const saved = Astro.url.searchParams.has('salvo');
 ---

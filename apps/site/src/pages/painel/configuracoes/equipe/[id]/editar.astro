@@ -7,8 +7,12 @@ import { demoOptions } from '@/lib/dados-exemplo';
 import { tenantNotConfigured } from '@/lib/painel';
 import { panelSite } from '@/lib/business';
 import { panelData } from '@/lib/panel-data';
+import { professionalError, readProfessionalForm, saveProfessional } from '@/lib/team-api';
 
-/** Editar profissional (quadro 04). Com a API: `PATCH /professionals/{id}` e `PUT /professionals/{id}/services`. */
+/**
+ * Editar profissional (quadro 04). Com a API: `PATCH /professionals/{id}`, `PUT /professionals/{id}/services`
+ * e as férias e folgas em `/appointments/blocks`.
+ */
 export const prerender = false;
 
 const user = Astro.locals.user;
@@ -21,6 +25,22 @@ if (!professional) return new Response(null, { status: 404 });
 
 const hoje = nowInBusinessTime(site.agenda?.timezone ?? 'America/Sao_Paulo').date;
 const isOwner = professional.role === 'owner';
+
+const token = Astro.locals.token;
+const live = Boolean(token && user.sessionId === 'api');
+const timezone = site.agenda?.timezone ?? 'America/Sao_Paulo';
+let error: string | undefined;
+const timeOff = await dados.timeOff();
+
+if (live && Astro.request.method === 'POST') {
+  try {
+    const input = readProfessionalForm(await Astro.request.formData(), true);
+    await saveProfessional(token!, input, { timezone, id: professional.id, current: timeOff.filter((t) => t.professional_id === professional.id) });
+    return Astro.redirect('/painel/configuracoes/equipe?salvo', 303);
+  } catch (failure) {
+    error = professionalError(failure);
+  }
+}
 ---
 
 <SettingsLayout site={site} user={user} section="equipe" title={`Editar ${professional.name}`} subpage>
@@ -30,13 +50,15 @@ const isOwner = professional.role === 'owner';
     back={{ href: '/painel/configuracoes/equipe', label: 'Voltar para a equipe' }}
   />
   <ProfessionalForm
-    action="/painel/configuracoes/equipe?salvo"
+    action={live ? `/painel/configuracoes/equipe/${professional.id}/editar` : '/painel/configuracoes/equipe?salvo'}
     cancelHref="/painel/configuracoes/equipe"
     submitLabel="Salvar alterações"
     ownerName={user.name ?? 'você'}
     agenda={site.agenda}
     today={hoje}
     professional={professional}
-    timeOff={await dados.timeOff()}
+    timeOff={timeOff}
+    live={live}
+    error={error}
   />
 </SettingsLayout>
