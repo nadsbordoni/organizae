@@ -1,9 +1,10 @@
 import type { Agenda, IsoDate } from '@/types/agenda';
-import type { AppointmentRow, ClientRow } from '@/types/painel';
+import type { AppointmentRow, ClientPurchaseRow, ClientRow } from '@/types/painel';
 import { addDays, nowInBusinessTime } from './agenda';
 import { ApiError, api, apiEnabled } from './api';
 import { appointmentsBetween, businessAgenda, toRow } from './appointments';
 import type { AppointmentResponse } from './appointments';
+import type { ClientTotals } from './clients';
 import { forTenant } from './dados-exemplo';
 
 /** Clientes do negócio logado (`/clients`), no mesmo formato dos dados de exemplo. */
@@ -19,6 +20,24 @@ interface ClientResponse {
   whatsapp_opt_in: boolean;
   created_at: string;
 }
+
+interface ClientSummaryResponse {
+  visits: number;
+  first_visit_at: string | null;
+  last_visit_at: string | null;
+  days_since_last_visit: number | null;
+  total_spent: string;
+}
+
+interface ClientPurchaseResponse {
+  id: string;
+  description: string;
+  amount: string;
+  paid_at: string;
+}
+
+/** A API manda `Decimal` em texto. */
+const toCents = (amount: string) => Math.round(Number(amount) * 100);
 
 type Referral = 'INSTAGRAM' | 'REFERRAL' | 'GOOGLE' | 'WHATSAPP' | 'OTHER';
 
@@ -60,6 +79,31 @@ export function clientsApi(token: string, timezone: string) {
     async clientAppointments(id: string): Promise<AppointmentRow[]> {
       const history = await api<AppointmentResponse[]>(`/clients/${encodeURIComponent(id)}/appointments`, { token });
       return history.map((item) => toRow(item, timezone)).filter((row): row is AppointmentRow => row !== undefined);
+    },
+
+    /** Somados pela API: não dependem de quantos atendimentos a ficha carregou. */
+    async clientTotals(id: string): Promise<ClientTotals | undefined> {
+      const totals = await api<ClientSummaryResponse>(`/clients/${encodeURIComponent(id)}/summary`, { token });
+      const localDate = (instant: string | null) =>
+        instant ? nowInBusinessTime(timezone, new Date(instant)).date : undefined;
+      return {
+        visits: totals.visits,
+        spentCents: toCents(totals.total_spent),
+        firstVisit: localDate(totals.first_visit_at),
+        lastVisit: localDate(totals.last_visit_at),
+        daysAway: totals.days_since_last_visit ?? undefined,
+      };
+    },
+
+    /** Da mais recente à mais antiga (até 100). */
+    async clientPurchases(id: string): Promise<ClientPurchaseRow[]> {
+      const purchases = await api<ClientPurchaseResponse[]>(`/clients/${encodeURIComponent(id)}/purchases`, { token });
+      return purchases.map((item) => ({
+        id: item.id,
+        description: item.description,
+        amount_cents: toCents(item.amount),
+        paid_on: nowInBusinessTime(timezone, new Date(item.paid_at)).date,
+      }));
     },
   };
 }

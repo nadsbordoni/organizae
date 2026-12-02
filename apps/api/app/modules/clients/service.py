@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from contextlib import contextmanager
+from datetime import UTC, datetime
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -14,8 +16,20 @@ from app.modules.clients.exceptions import (
     InvalidClientPaginationError,
 )
 from app.modules.clients.models import Client
-from app.modules.clients.repository import ClientRepository
-from app.modules.clients.schemas import ClientCreate, ClientUpdate
+from app.modules.clients.repository import ClientRepository, ClientStats
+from app.modules.clients.schemas import (
+    ClientCreate,
+    ClientSummaryResponse,
+    ClientUpdate,
+)
+from app.modules.financial_entries.models import FinancialEntry
+
+
+def as_utc(value: datetime | None) -> datetime | None:
+    """SQLite, used in the tests, drops the timezone of what it stores."""
+    if value is None or value.tzinfo is not None:
+        return value
+    return value.replace(tzinfo=UTC)
 
 
 class ClientService:
@@ -73,6 +87,50 @@ class ClientService:
         self._validate_pagination(offset, limit)
         client = self.get_by_id(client_id, business_id=business_id)
         return self.repository.list_appointments(client, offset=offset, limit=limit)
+
+    def get_summary(
+        self,
+        client_id: UUID,
+        *,
+        business_id: UUID,
+        tz: ZoneInfo,
+        now: datetime | None = None,
+    ) -> ClientSummaryResponse:
+        now = now or datetime.now(UTC)
+        client = self.get_by_id(client_id, business_id=business_id)
+        stats = self.repository.get_stats(client, now=now)
+        return self._summary(client, stats, tz=tz, now=now)
+
+    def list_purchases(
+        self,
+        client_id: UUID,
+        *,
+        business_id: UUID,
+        offset: int = 0,
+        limit: int = 100,
+    ) -> list[FinancialEntry]:
+        self._validate_pagination(offset, limit)
+        client = self.get_by_id(client_id, business_id=business_id)
+        return self.repository.list_purchases(client, offset=offset, limit=limit)
+
+    @staticmethod
+    def _summary(
+        client: Client, stats: ClientStats, *, tz: ZoneInfo, now: datetime
+    ) -> ClientSummaryResponse:
+        last_visit_at = as_utc(stats.last_visit_at)
+        return ClientSummaryResponse(
+            client_id=client.id,
+            visits=stats.visits,
+            first_visit_at=as_utc(stats.first_visit_at),
+            last_visit_at=last_visit_at,
+            # Calendar days of the business, not blocks of 24 hours.
+            days_since_last_visit=(
+                (now.astimezone(tz).date() - last_visit_at.astimezone(tz).date()).days
+                if last_visit_at is not None
+                else None
+            ),
+            total_spent=stats.total_spent,
+        )
 
     def _ensure_unique_phone(self, phone: str, *, business_id: UUID) -> None:
         if self.repository.get_by_phone(phone, business_id=business_id) is not None:

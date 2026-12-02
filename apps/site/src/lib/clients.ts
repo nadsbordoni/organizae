@@ -35,7 +35,20 @@ export interface ClientSummary {
   daysAway?: number;
 }
 
+/** Números da ficha que a API soma no histórico inteiro (`GET /clients/{id}/summary`). */
+export type ClientTotals = Pick<ClientSummary, 'visits' | 'spentCents' | 'firstVisit' | 'lastVisit' | 'daysAway'>;
+
 export const daysBetween = (from: IsoDate, to: IsoDate) => dayNumber(to) - dayNumber(from);
+
+function statusFor(client: ClientRow, daysAway: number | undefined, today: IsoDate): ClientStatus {
+  if (daysBetween(client.created_at.slice(0, 10), today) <= NEW_FOR_DAYS) return 'new';
+  return daysAway === undefined || daysAway > AWAY_AFTER_DAYS ? 'away' : 'regular';
+}
+
+/** Troca as contas do histórico carregado pelas da API. Sem API, fica como está. */
+export function withTotals(summary: ClientSummary, totals: ClientTotals | undefined, today: IsoDate): ClientSummary {
+  return totals ? { ...summary, ...totals, status: statusFor(summary.client, totals.daysAway, today) } : summary;
+}
 
 export function summarize(
   client: ClientRow,
@@ -48,13 +61,9 @@ export function summarize(
   const lastVisit = dates.at(-1);
   const daysAway = lastVisit ? daysBetween(lastVisit, today) : undefined;
 
-  let status: ClientStatus = 'regular';
-  if (daysBetween(client.created_at.slice(0, 10), today) <= NEW_FOR_DAYS) status = 'new';
-  else if (daysAway === undefined || daysAway > AWAY_AFTER_DAYS) status = 'away';
-
   return {
     client,
-    status,
+    status: statusFor(client, daysAway, today),
     visits: done.length,
     spentCents: catalogCents(done, agenda),
     firstVisit: dates[0],

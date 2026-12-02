@@ -1,5 +1,6 @@
 /** Dados do painel. Hoje vêm de `lib/dados-exemplo.ts`; a API vai devolver este formato. */
 import type { AppointmentStatus } from '@/lib/dashboard-status';
+import type { IsoDate } from '@/types/agenda';
 
 /** Quem entrou no painel. O negócio vem da sessão, NUNCA de parâmetro de URL. */
 export interface AuthenticatedUser {
@@ -39,6 +40,15 @@ export interface ClientRow {
   referral: string | null;
   /** Autorizou mensagens de retorno pelo WhatsApp. Sem isso, a pessoa fica fora das campanhas. */
   whatsapp_opt_in: boolean;
+}
+
+/** Receita recebida por um atendimento da pessoa, de `GET /clients/{id}/purchases`. */
+export interface ClientPurchaseRow {
+  id: string;
+  description: string;
+  amount_cents: number;
+  /** Dia do pagamento, na hora de parede do negócio. */
+  paid_on: IsoDate;
 }
 
 /** Profissional do negócio, no formato de `GET /professionals`. */

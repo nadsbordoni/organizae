@@ -1,12 +1,14 @@
 import type { AstroCookies } from 'astro';
 import { addDays, dayNumber, nowInBusinessTime, weekdayOf } from './agenda';
-import { DEMO_CATEGORIES, demoFinanceStart, demoFinancialEntries } from './demo-finance';
+import { DEMO_CATEGORIES, demoClientPurchases, demoFinanceStart, demoFinancialEntries } from './demo-finance';
 import type { AppointmentStatus } from './dashboard-status';
+import type { ClientTotals } from './clients';
 import type { AgendaException, IsoDate } from '@/types/agenda';
 import type {
   AgendaNotification,
   AppointmentRow,
   AuthenticatedUser,
+  ClientPurchaseRow,
   ClientRow,
   FinancialCategoryRow,
   FinancialEntryRow,
@@ -150,6 +152,15 @@ export function forTenant(_tenantSlug: string, demo: DemoOptions = {}) {
     async clientAppointments(id: string): Promise<AppointmentRow[]> {
       const index = CLIENTS.findIndex((c) => c.id === id);
       return index < 0 ? [] : clientHistory(CLIENTS[index]!, index, hoje);
+    },
+
+    /** Sem a API, a ficha soma o próprio histórico. */
+    async clientTotals(_id: string): Promise<ClientTotals | undefined> {
+      return undefined;
+    },
+
+    async clientPurchases(id: string): Promise<ClientPurchaseRow[]> {
+      return demoClientPurchases(await this.clientAppointments(id));
     },
 
     async financialCategories(): Promise<FinancialCategoryRow[]> {

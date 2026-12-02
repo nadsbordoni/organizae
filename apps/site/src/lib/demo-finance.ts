@@ -2,7 +2,7 @@ import { getSite } from '@/config';
 import { addDays, weekdayOf } from './agenda';
 import { catalogCents, serviceNames } from './painel';
 import type { IsoDate } from '@/types/agenda';
-import type { AppointmentRow, FinancialCategoryRow, FinancialEntryRow, PaymentMethod } from '@/types/painel';
+import type { AppointmentRow, ClientPurchaseRow, FinancialCategoryRow, FinancialEntryRow, PaymentMethod } from '@/types/painel';
 
 /**
  * Financeiro de DEMONSTRAÇÃO da Joana. As receitas de serviço saem dos atendimentos da agenda de
@@ -75,6 +75,20 @@ export function shiftMonth(date: IsoDate, offset: number): IsoDate {
 
 /** Primeiro dia dos dados: seis meses antes do mês de hoje. */
 export const demoFinanceStart = (today: IsoDate) => shiftMonth(today, -6);
+
+/** Compras de um cliente: cada atendimento concluído, pago no dia pelo valor do catálogo. */
+export function demoClientPurchases(history: AppointmentRow[]): ClientPurchaseRow[] {
+  const agenda = getSite('exemplo')?.agenda;
+  return history
+    .filter((row) => row.status === 'done')
+    .map((row) => ({
+      id: `compra-${row.id}`,
+      description: serviceNames(row, agenda),
+      amount_cents: catalogCents([row], agenda) ?? 0,
+      paid_on: row.date,
+    }))
+    .filter((purchase) => purchase.amount_cents > 0);
+}
 
 export function demoFinancialEntries(today: IsoDate, appointments: AppointmentRow[]): FinancialEntryRow[] {
   const agenda = getSite('exemplo')?.agenda;
