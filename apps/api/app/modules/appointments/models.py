@@ -102,6 +102,12 @@ class Appointment(Base):
     source: Mapped[AppointmentSource] = mapped_column(
         SqlEnum(AppointmentSource), nullable=False
     )
+    # Who created the block; empty on bookings and on blocks older than this column.
+    created_by_user_id: Mapped[UUID | None] = mapped_column(
+        Uuid,
+        ForeignKey("users.id", name="fk_appointments_created_by_user"),
+        nullable=True,
+    )
     reminder_sent_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )

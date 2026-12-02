@@ -5,6 +5,9 @@ from app.core.exception_handlers import request_validation_error_handler
 from app.modules.admin.route import router as admin_router
 from app.modules.appointments.exceptions import AppointmentError
 from app.modules.appointments.route import appointment_error_handler
+from app.modules.appointments.route import (
+    professional_router as professional_agenda_router,
+)
 from app.modules.appointments.route import public_router as online_booking_router
 from app.modules.appointments.route import router as appointments_router
 from app.modules.assistant.exceptions import AssistantError
@@ -59,6 +62,7 @@ from app.modules.services.route import router as services_router
 from app.modules.services.route import service_error_handler
 from app.modules.subscriptions.exceptions import SubscriptionError
 from app.modules.subscriptions.guard import (
+    require_professional_write_access,
     require_public_booking_open,
     require_write_access,
 )
@@ -96,6 +100,11 @@ app.include_router(
     online_booking_router,
     prefix="/api/v1",
     dependencies=[Depends(require_public_booking_open)],
+)
+app.include_router(
+    professional_agenda_router,
+    prefix="/api/v1",
+    dependencies=[Depends(require_professional_write_access)],
 )
 app.include_router(clients_router, prefix="/api/v1", dependencies=guarded)
 app.include_router(categories_router, prefix="/api/v1", dependencies=guarded)

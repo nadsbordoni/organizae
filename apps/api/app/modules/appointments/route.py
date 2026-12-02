@@ -16,7 +16,11 @@ from app.modules.appointments.exceptions import (
     AppointmentNotFoundError,
     InvalidBookingError,
 )
-from app.modules.appointments.models import Appointment, BusinessHour
+from app.modules.appointments.models import (
+    Appointment,
+    AppointmentStatus,
+    BusinessHour,
+)
 from app.modules.appointments.schemas import (
     AppointmentResponse,
     AppointmentStatusUpdate,
@@ -26,20 +30,29 @@ from app.modules.appointments.schemas import (
     CustomerRescheduleRequest,
     OnlineBookingRequest,
     OnlineBookingResponse,
+    ProfessionalBlockCreate,
     PublicProfessionalResponse,
     PublicServiceResponse,
     RescheduleRequest,
 )
 from app.modules.appointments.service import AppointmentService
-from app.modules.auth.dependencies import get_current_business_id, get_customer_phone
+from app.modules.auth.dependencies import (
+    get_current_business_id,
+    get_current_professional,
+    get_current_user,
+    get_customer_phone,
+)
 from app.modules.professionals.models import Professional
 from app.modules.services.models import Service
+from app.modules.users.models import User
 
 # Public pages of each business, no authentication.
 public_router = APIRouter(
     prefix="/public/businesses/{business_id}", tags=["Online booking"]
 )
 router = APIRouter(tags=["Appointments"])
+# Logged-in professional, only their own agenda (Figma 16, "Agenda pessoal").
+professional_router = APIRouter(prefix="/me/agenda", tags=["Professional agenda"])
 
 
 def get_appointment_service(
@@ -63,6 +76,7 @@ async def appointment_error_handler(
 
 ServiceDep = Annotated[AppointmentService, Depends(get_appointment_service)]
 CurrentBusinessId = Annotated[UUID, Depends(get_current_business_id)]
+CurrentUser = Annotated[User, Depends(get_current_user)]
 
 
 @public_router.get("/services", response_model=list[PublicServiceResponse])
@@ -209,9 +223,14 @@ def book_from_panel(
     status_code=status.HTTP_201_CREATED,
 )
 def create_block(
-    block: BlockCreateRequest, business_id: CurrentBusinessId, service: ServiceDep
+    block: BlockCreateRequest,
+    business_id: CurrentBusinessId,
+    current_user: CurrentUser,
+    service: ServiceDep,
 ) -> Appointment:
-    return service.create_block(block, business_id=business_id)
+    return service.create_block(
+        block, business_id=business_id, created_by_user_id=current_user.id
+    )
 
 
 @router.delete(
@@ -232,3 +251,57 @@ def update_appointment_status(
     service: ServiceDep,
 ) -> Appointment:
     return service.update_status(appointment_id, status_data, business_id=business_id)
+
+
+CurrentProfessional = Annotated[Professional, Depends(get_current_professional)]
+
+
+@professional_router.post(
+    "/blocks",
+    response_model=AppointmentResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def create_professional_block(
+    block: ProfessionalBlockCreate,
+    professional: CurrentProfessional,
+    current_user: CurrentUser,
+    service: ServiceDep,
+) -> Appointment:
+    return service.create_block(
+        BlockCreateRequest(professional_id=professional.id, **block.model_dump()),
+        business_id=professional.business_id,
+        created_by_user_id=current_user.id,
+    )
+
+
+@professional_router.get("/blocks", response_model=list[AppointmentResponse])
+def list_professional_blocks(
+    starts_at: AwareDatetime,
+    ends_at: AwareDatetime,
+    professional: CurrentProfessional,
+    service: ServiceDep,
+) -> list[Appointment]:
+    return service.list_appointments(
+        business_id=professional.business_id,
+        starts_at=starts_at,
+        ends_at=ends_at,
+        professional_id=professional.id,
+        status=AppointmentStatus.BLOCKED,
+    )
+
+
+@professional_router.delete(
+    "/blocks/{block_id}", status_code=status.HTTP_204_NO_CONTENT
+)
+def cancel_professional_block(
+    block_id: UUID4,
+    professional: CurrentProfessional,
+    current_user: CurrentUser,
+    service: ServiceDep,
+) -> Response:
+    service.delete_block(
+        block_id,
+        business_id=professional.business_id,
+        created_by_user_id=current_user.id,
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

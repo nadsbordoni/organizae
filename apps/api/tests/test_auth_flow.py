@@ -558,6 +558,7 @@ def test_current_user_returns_own_profile_without_secrets(client: TestClient) ->
         "email": "a@example.com",
         "is_active": True,
         "business_id": str(business_a),
+        "professional_id": None,
     }
 
 

@@ -401,7 +401,11 @@ class AppointmentService:
         )
 
     def create_block(
-        self, block: BlockCreateRequest, *, business_id: UUID
+        self,
+        block: BlockCreateRequest,
+        *,
+        business_id: UUID,
+        created_by_user_id: UUID | None = None,
     ) -> Appointment:
         with self._transaction():
             self._lock_business(business_id)
@@ -421,18 +425,32 @@ class AppointmentService:
                     ends_at=block.ends_at,
                     status=AppointmentStatus.BLOCKED,
                     source=AppointmentSource.PANEL,
+                    created_by_user_id=created_by_user_id,
                 )
             )
             self.session.commit()
             self.session.refresh(appointment)
         return appointment
 
-    def delete_block(self, block_id: UUID, *, business_id: UUID) -> None:
+    def delete_block(
+        self,
+        block_id: UUID,
+        *,
+        business_id: UUID,
+        created_by_user_id: UUID | None = None,
+    ) -> None:
+        """The owner removes any block; with created_by_user_id, only that user's."""
         with self._transaction():
             self._lock_business(business_id)
             block = self.repository.get_by_id(block_id, business_id=business_id)
             # A booking is cancelled, never deleted: only blocks are removed here.
             if block is None or block.status != AppointmentStatus.BLOCKED:
+                raise AppointmentNotFoundError("Block not found")
+            # Vacations and days off set by the owner stay out of the professional's reach.
+            if (
+                created_by_user_id is not None
+                and block.created_by_user_id != created_by_user_id
+            ):
                 raise AppointmentNotFoundError("Block not found")
             # Removed, not CANCELLED: a cancelled row must have customer data
             # (ck_appointments_customer), and a block has none.

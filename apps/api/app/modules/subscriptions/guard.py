@@ -7,7 +7,8 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.db.session import get_db
-from app.modules.auth.dependencies import get_current_user
+from app.modules.auth.dependencies import get_current_professional, get_current_user
+from app.modules.professionals.models import Professional
 from app.modules.subscriptions.service import AccessLevel, SubscriptionService
 from app.modules.users.models import User
 
@@ -55,6 +56,19 @@ def require_write_access(
     check_access(
         service,
         current_user.business_id,
+        writing=request.method not in SAFE_METHODS,
+    )
+
+
+def require_professional_write_access(
+    request: Request,
+    professional: Annotated[Professional, Depends(get_current_professional)],
+    service: SubscriptionServiceDep,
+) -> None:
+    """Same guard for the professional's routes: their user has no business_id."""
+    check_access(
+        service,
+        professional.business_id,
         writing=request.method not in SAFE_METHODS,
     )
 
