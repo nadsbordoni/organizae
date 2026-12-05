@@ -82,6 +82,24 @@ seed; se ele falhar, a API sobe normalmente e o erro aparece em
 `docker compose logs seed`. Fora do Docker, em `apps/api/`:
 `uv run python -m scripts.seed --test-business`.
 
+## Studio de demonstração
+
+Para apresentar ou gravar as telas com dados realistas, `scripts.seed_demo` cria uma
+conta nova com o **Studio Aurora**: catálogo de beleza, 28 clientes (frequentes, novas
+e ausentes há mais de 60 dias), quatro meses de agenda e de caixa e as próximas três
+semanas marcadas. Tudo passa pelos serviços do back, então valem as regras do sistema.
+
+```bash
+docker compose up --build -d
+docker compose exec api python -m scripts.seed_demo
+```
+
+No fim ele mostra o e-mail (`ana.aurora@example.com`), uma senha gerada na hora e a
+página pública (`/studio-aurora`). Para escolher a senha, use `--senha`; para outro
+studio, `--email`, `--dona` e `--negocio`. As datas partem do dia em que ele roda,
+então rode no dia da apresentação. Ele roda uma vez por e-mail e exige
+`APP_ENV=development` ou `test`.
+
 ## Alembic
 
 Consulte a versão aplicada e o head disponível:
