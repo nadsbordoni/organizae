@@ -101,7 +101,7 @@ const business = site.profile.name;
       </p>
 
       <ul class="card__facts">
-        <li>Cliente desde {monthLabel(client.created_at.slice(0, 10))}</li>
+        <li>Cliente desde {monthLabel(summary.createdOn)}</li>
         {client.birth_date && <li>Aniversário em {birthdayLabel(client.birth_date)}</li>}
         {client.referral && <li>Conheceu por {client.referral}</li>}
         <li>{client.whatsapp_opt_in ? 'Pode receber mensagens pelo WhatsApp' : 'Não autorizou mensagens pelo WhatsApp'}</li>

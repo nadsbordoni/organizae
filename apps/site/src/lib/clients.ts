@@ -1,4 +1,4 @@
-import { dayNumber, formatPrice } from './agenda';
+import { dayNumber, formatPrice, nowInBusinessTime } from './agenda';
 import { catalogCents, foldText, formatPhone, numericDate } from './painel';
 import type { PanelTone } from './painel';
 import type { IconName } from '@/types/blocks';
@@ -25,6 +25,8 @@ export const CLIENT_STATUS: Record<ClientStatus, { label: string; tone: PanelTon
 export interface ClientSummary {
   client: ClientRow;
   status: ClientStatus;
+  /** Dia do cadastro no fuso do negócio: em UTC, um cadastro feito depois das 21h já é amanhã. */
+  createdOn: IsoDate;
   /** Atendimentos concluídos. */
   visits: number;
   /** `undefined` se algum serviço não tem preço legível. */
@@ -47,14 +49,16 @@ export function summarize(
   const dates = done.map((row) => row.date).sort();
   const lastVisit = dates.at(-1);
   const daysAway = lastVisit ? daysBetween(lastVisit, today) : undefined;
+  const createdOn = nowInBusinessTime(agenda?.timezone ?? 'America/Sao_Paulo', new Date(client.created_at)).date;
 
   let status: ClientStatus = 'regular';
-  if (daysBetween(client.created_at.slice(0, 10), today) <= NEW_FOR_DAYS) status = 'new';
+  if (daysBetween(createdOn, today) <= NEW_FOR_DAYS) status = 'new';
   else if (daysAway === undefined || daysAway > AWAY_AFTER_DAYS) status = 'away';
 
   return {
     client,
     status,
+    createdOn,
     visits: done.length,
     spentCents: catalogCents(done, agenda),
     firstVisit: dates[0],
@@ -68,7 +72,7 @@ const days = (n: number) => (n === 0 ? 'hoje' : `há ${n} ${n === 1 ? 'dia' : 'd
 /** A situação com o motivo: "Ausente há 82 dias", "Última visita há 14 dias", "Recente · cadastro há 3 dias". */
 export function statusDetail(summary: ClientSummary, today: IsoDate): string {
   const { label } = CLIENT_STATUS[summary.status];
-  if (summary.status === 'new') return `${label} · cadastro ${days(daysBetween(summary.client.created_at.slice(0, 10), today))}`;
+  if (summary.status === 'new') return `${label} · cadastro ${days(daysBetween(summary.createdOn, today))}`;
   if (summary.daysAway === undefined) return `${label} · sem atendimentos`;
   return summary.status === 'away' ? `${label} há ${summary.daysAway} dias` : `${label} ${days(summary.daysAway)}`;
 }

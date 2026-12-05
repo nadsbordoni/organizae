@@ -50,7 +50,7 @@ const visited = all.filter((s) => s.visits > 0);
 const returnRate = visited.length ? Math.round((visited.filter((s) => s.visits > 1).length / visited.length) * 100) : 0;
 const active = all.filter((s) => s.status !== 'away').length;
 const away = all.length - active;
-const newThisMonth = all.filter((s) => s.client.created_at.startsWith(hoje.slice(0, 7))).length;
+const newThisMonth = all.filter((s) => s.createdOn.startsWith(hoje.slice(0, 7))).length;
 
 // PROTÓTIPO: o formulário de novo cliente volta para cá com `?novo`, sem gravar nada.
 const created = Astro.url.searchParams.has('novo');
